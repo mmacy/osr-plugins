@@ -4,7 +4,7 @@ import { flagEquals, gate, level } from './_harness.mjs';
 export default {
   name: 'gated-transition-listed',
   section: 'Light and sight',
-  issue: null,
+  issue: 'osrlib-python#547',
   claim:
     'A transition on a cell the party knows is in the players\' view whether or not its gate is met, so a gate does not hide a way down.',
   async run(bench) {

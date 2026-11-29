@@ -20,7 +20,7 @@ async function search(game) {
 export default {
   name: 'trap-search-cell',
   section: 'Doors and traps',
-  issue: null,
+  issue: 'osrlib-python#544',
   claim:
     'A search for room traps finds a trap that springs on entry only from a cell of the trap\'s own area: from the next cell a passed roll finds nothing. The trap rolls on every entry until it springs or is found, including the step back from a cell beyond it. A trap that springs when a door opens can be found from outside that door, before it can spring.',
   async run(bench) {

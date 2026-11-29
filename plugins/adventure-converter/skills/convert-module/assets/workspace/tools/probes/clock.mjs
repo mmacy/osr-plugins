@@ -4,7 +4,7 @@ import { level } from './_harness.mjs';
 export default {
   name: 'clock',
   section: 'Time and travel',
-  issue: null,
+  issue: 'osrlib-python#548',
   claim:
     'A new game\'s clock starts at 0 rounds, which the apps show as midnight of day 1. Entering a dungeon adds its travel_turns at 60 rounds a turn. Nothing in the format marks day or night.',
   async run(bench) {

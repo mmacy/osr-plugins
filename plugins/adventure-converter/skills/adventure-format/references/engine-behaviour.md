@@ -166,7 +166,8 @@ No probe covers these. Each was seen in play at 2.13.0.
 | A monster whose attack is a spell hits and nothing happens. | #500 |
 | Thrown oil and holy water roll damage twice in the round they land. | #480 |
 | Zombies can win initiative. | #497 |
-| A group whose morale is 2 leaves a battle the moment it starts. Morale alternates on a template are not applied, except that one whose condition text mentions fire is used once the group has taken fire damage. | none |
+| A group whose morale is 2 leaves a battle the moment it starts, which is the rule in `srd/Morale_(Optional_Rule).md`. | none |
+| Morale alternates on a template are not applied, except that one whose condition text mentions fire is used once the group has taken fire damage. | #545 |
 | Read magic and knock print that the referee adjudicates the effect, and do nothing to a door. | #503 |
 
 ## Treasure
@@ -236,14 +237,14 @@ No probe covers these. Each was seen in play at 2.13.0.
 ### A room trap can be searched for only from inside its area
 
 - **Behaviour:** A search for room traps looks at the area the party's cell belongs to, and at traps with `trigger: 'open'` behind the doors of that cell. From a cell beside a trapped area the search rolls, can pass, and finds nothing, and the players read the same "finds nothing" as for a failed roll. So a trap with `trigger: 'enter'` has rolled its 2 in 6 before the party stands anywhere it can be found from. It rolls again on every entry until it springs or is found, and that includes the step back from a cell beyond it. A trap with `trigger: 'open'` can be found from the cell outside its door before the door is opened, and a trap that has been found never springs.
-- **Seen at:** 2.13.0. **Issue:** none. **Probe:** `trap-search-cell`.
+- **Seen at:** 2.13.0. **Issue:** #544. **Probe:** `trap-search-cell`.
 - **For an author:** For a trap that springs on entry, "warn, then search" doesn't exist. The players' choices are to go round, to send one character first, or not to go. Anything that lies beyond a trapped one-cell area costs two rolls, one in and one out, so a treasure or a hidden space behind the cell doubles the trap's chance.
 - **Workaround:** Where the module expects a careful party to find a trap first, put a door in front of it and use `trigger: 'open'`. Never put the only way to something the party should reach through a trapped one-cell area: open a hidden space off the next cell. Say in the trap's notes where a search works.
 
 ### A gate does not hide a transition
 
 - **Behaviour:** A transition on a cell the party knows is in the players' view whether or not its gate is met.
-- **Seen at:** 2.13.0. **Issue:** none. **Probe:** `gated-transition-listed`.
+- **Seen at:** 2.13.0. **Issue:** #547. **Probe:** `gated-transition-listed`.
 - **For an author:** A gated trapdoor shows on the map the moment the party walks onto its cell.
 - **Workaround:** Hide a way down behind a secret door, in a one-cell space that is not otherwise drawn.
 
@@ -352,14 +353,14 @@ No probe covers these. Each was seen in play at 2.13.0.
 ### What a consequence can do
 
 - **Behaviour:** A trigger or quest reward can grant or remove an item, grant or remove coins, award experience, set a flag, spawn monsters or an NPC party, set a door's state, place the party, advance time, and end an open encounter. Nothing rolls a die, wounds or heals, applies a condition, sets a stance, sets hit points, or gives a gem. Reactions deeper than four levels of triggers causing triggers are noted and not acted on.
-- **Seen at:** 2.13.0. **Issue:** none. **Probe:** none.
+- **Seen at:** 2.13.0. **Issue:** #549 for a die and a gem. **Probe:** none.
 
 ## Time and travel
 
 ### The clock starts at midnight
 
 - **Behaviour:** A new game's clock is 0 rounds, which the apps show as midnight of day 1. Entering a dungeon adds its `travel_turns` at 60 rounds a turn. Nothing in the format marks day or night.
-- **Seen at:** 2.13.0. **Issue:** none. **Probe:** `clock`.
+- **Seen at:** 2.13.0. **Issue:** #548. **Probe:** `clock`.
 - **For an author:** A site 18 turns from town is reached at three in the morning by the clock, whatever the story says about setting out at dawn. A site whose content depends on the hour can't read it.
 - **Workaround:** Use a referee flag for night, remind the referee on every arrival with a prompt, and write arrival text that doesn't assume the hour.
 
@@ -407,7 +408,7 @@ No probe covers these. Each was seen in play at 2.13.0.
 ### A quest the referee completes pays nothing
 
 - **Behaviour:** A quest's rewards are paid when an objective's event completes it. `complete_quest` from the referee completes it without the rewards.
-- **Seen at:** 2.13.0. **Issue:** none. **Probe:** `quest-reward-by-hand`.
+- **Seen at:** 2.13.0. **Issue:** #546. **Probe:** `quest-reward-by-hand`.
 - **Workaround:** Where the referee may have to complete a quest by hand, state the reward in the guidance so the referee can pay it.
 
 ### Adding a character needs a whole character document

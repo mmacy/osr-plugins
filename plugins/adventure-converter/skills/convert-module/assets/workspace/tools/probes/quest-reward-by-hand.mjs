@@ -24,7 +24,7 @@ const errand = {
 export default {
   name: 'quest-reward-by-hand',
   section: "The referee's commands",
-  issue: null,
+  issue: 'osrlib-python#546',
   claim: 'A quest pays its rewards when an objective\'s event completes it. A quest the referee completes with complete_quest pays nothing.',
   async run(bench) {
     const spec = { levels: [level({ mask: '###\n#a#\n###', entrance: [1, 1] })], quests: [errand] };
