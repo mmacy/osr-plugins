@@ -1,0 +1,354 @@
+# The play tool
+
+`node tools/play.mjs <slot> <verb> [arguments]` plays the adventure from a terminal and prints what the players at a table would see. A second set of verbs, under `ref`, shows and does what a referee at the table could. Nothing else in the workspace is needed to play.
+
+Contents:
+
+- Start a game
+- Read the scene
+- How this differs from the bxvtt screen
+- Player verbs
+- Battle orders
+- Referee verbs
+- The log, the counts, and the ledger
+- Slots on disk
+- Feed text
+- Options and environment
+- What no command does
+- The self-test
+
+## Start a game
+
+You need Node 20 or later, a running bxapi server, and a built adventure. The server comes from `--url`, then `$BXAPI_URL`, then `http://127.0.0.1:8651`. The adventure comes from `--adventure <file>`, then `$PLAY_ADVENTURE`, then the adventure the workspace's `workspace.json` names (`<slug>.json`), then the only other `.json` file at the workspace root. A game keeps a copy of the adventure it started with, so rebuilding the adventure never changes a game in progress.
+
+A party is a JSON list. Each character has a name, a class, and a seed. The seed decides the character's ability scores, hit points, and starting gold, so the same party file always makes the same characters.
+
+```json
+[
+  { "name": "Wren", "class_id": "fighter", "alignment": "lawful", "seed": 7, "purchases": ["sword", "torch", "tinder_box"], "equip": ["sword"] },
+  { "name": "Pip", "class_id": "magic_user", "alignment": "lawful", "seed": 9, "spells": ["sleep"], "purchases": ["torch", "tinder_box"] }
+]
+```
+
+- `purchases` lists item ids, one entry for each lot. One `torch` is a lot of six.
+- `equip` lists purchased items to wear or wield at once. Armour bought by a character who wears none stays in the pack unless you list it here.
+- `spells` is required for a magic-user or an elf: one first-level spell id.
+- A character that fails is named in the refusal. A seed that misses a class minimum is fixed by changing that character's `seed`, or by passing `--auto-seed` to try the next seeds. A purchase the character can't afford prints the gold the character has.
+
+```sh
+node tools/play.mjs mill-a new --party party.json 4
+node tools/play.mjs mill-a new '[{"name":"Wren","class_id":"fighter","seed":7}]' 4
+node tools/play.mjs mill-a new --party party.json 4 --dry-run
+```
+
+The last number is the game seed, which fixes the dice while two games send the same commands. `--dry-run` rolls each character and starts nothing, so you can see hit points and gold first. `new` prints the tool's version, the server's engine and API versions, the game seed, the character seeds, and a hash of the adventure file. The log records the same, so a report can state exactly what was played. `new` refuses a slot name that is already in use. Pass `--replace` to end the old game and start over.
+
+A new game starts in town. Run `look`, then `help`, and send commands with `do`.
+
+## Read the scene
+
+Every command ends with the scene. Use `--brief` for the lines that changed, and `look` for everything.
+
+What the scene shows, all of it taken from what the game tells the players:
+
+- **The header:** the game clock as `Day 2, 10:40` (a turn is ten minutes, a day is 144 turns, and day 1 starts at 00:00) and the mode: `town`, `exploring`, `encounter`, `battle`, `game_over`, or `victory`.
+- **The place:** the part's name, the level, the party's cell, and the way it faces. Then the name and description of the area the cell is in, in the game's words. A cell outside every described area prints `A passage.`, which is this tool's phrase.
+- **`You see:` lines.** A feature is listed here when its handle is one the game says the party can act on from this cell, or it belongs to the party's area, or it stands on the party's cell. So a feature with a cell of its own is listed from every cell of its area. A feature with no cell belongs to its whole area. A treasure cache says how to take it: `take it with take_treasure, feature_id <handle>` when the game says it is in reach, or `not in reach from here; stand on (x, y) to take it`.
+- **`Marked on your map nearby` lines.** These list the other features the game has put on the party's map, within five steps of the party along known open edges and open doors. Each gives the direction and the number of steps. A feature behind a wall, behind a closed door, or beyond a passage is not listed, because no path of open edges leads to it. `look --map-features` lists every feature on the level's map with its cell, and says `no known open way` where no path of open edges reaches it.
+- **`Exits:`** one entry for each side of the party's cell: `open`, `wall`, `open door`, `closed door` with the command that opens it, `a passage that may be barred`, or `not yet seen`.
+- **Stairs, trapdoors, and the way out** at the party's cell, and goods the party dropped.
+- **The encounter,** with each group's id, its size, its distance, and the ids of its members, then who has to declare, how far each member stands from each group, and who is in reach of a melee attack.
+- **The party:** each character's id, hit points, armour class, conditions, and memorized spells. Then the light, the supplies, the quests, and the last two journal entries.
+- **The map,** from `look` and `map`: every cell the game has told the party about, with doors, areas, features, and stairs.
+
+What the scene can't know:
+
+- Which known cells are lit right now. The game's map mixes cells the party walked, cells it remembers, and cells its light shows now, and doesn't say which is which. So the scene never says a feature is seen now, and it never says a feature is in sight.
+- Whether a passage will open. The game reports a passage as open, and a gate on it shows only when the party tries to pass. The scene prints it as `a passage that may be barred`, never as open, and `go` never crosses one.
+- Whether a closed door is locked or stuck. You find out by trying it.
+- A secret door the party hasn't found. The game shows it as a wall.
+- Anything the game hasn't put on the party's map. The tool prints nothing from the adventure file except the names of the places the party can travel to and their travel times.
+
+With no light burning, the map shows only the cells the party has walked. The scene says so in capitals, and brief mode repeats the warning on every command until a light burns.
+
+## How this differs from the bxvtt screen
+
+The tool is built to show what the bxvtt client shows, from the same data by the same rules. These are the places where it can't match the client, or where it adds something:
+
+- **The map is text.** The client draws a picture with icons, and the tool prints a grid. A cell with a feature prints `**`. Area numbers in the grid are the order of the list under the map, not the numbers in the module.
+- **The list of what is here follows the client.** The tool lists a feature as here by the rule the client uses.
+- **The client draws every feature the game has put on the map at its cell, always.** The tool lists only the features within five steps along open edges, so a long game stays readable. `look --map-features` lists them all.
+- **The exits line, the encounter ids, and the distances are the tool's additions.** The client shows walls and doors on its map and keeps ids out of sight. The tool prints ids because a command needs them.
+- **The feed is the client's only with bxvtt text on.** See "Feed text".
+- **Passages are never called open.** The client has the same limit: it can't tell a barred passage from an open one before the party tries it.
+
+When a playtest finds something about what the screen showed, check whether it is the game's, the client's, or this tool's before you report it. Feed lines, journal entries, refusals, and the area and feature descriptions are the game's words. The map, the exits line, the `Marked on your map nearby` lines, and `A passage.` are the tool's drawing.
+
+## Player verbs
+
+Add `--brief` to any verb to print only what changed, or `--full` to print everything when brief is your slot's default. `look` prints in full unless you pass `--brief` yourself.
+
+### new
+
+Starts a game. See "Start a game". `new '<party json>' <seed>` or `new --party <file.json> <seed>`; `--adventure <file>` picks the adventure and the slot remembers it; `--seed <n>` is another way to give the game seed; `--brief` makes brief the slot's default.
+
+### look
+
+Prints the scene with the map. `look --map-features` adds every feature on the level's map.
+
+```sh
+node tools/play.mjs mill-a look
+node tools/play.mjs mill-a look --brief
+```
+
+### map
+
+Prints the party's map alone.
+
+### do
+
+Sends one play command and prints the lines it produced, then the scene. A refused command prints the reason in words, the server's code, and what to do next. A command the game accepts but that prints nothing says so. A referee command is refused here, because you send those under the referee's hat with `ref do`.
+
+```sh
+node tools/play.mjs mill-a do '{"command_type":"enter_dungeon","dungeon_id":"cellar"}'
+node tools/play.mjs mill-a do '{"command_type":"open_door","direction":"east"}'
+node tools/play.mjs mill-a do '{"command_type":"take_treasure","feature_id":"feature:abc123"}'
+node tools/play.mjs mill-a do '{"command_type":"rest","kind":"night"}'
+```
+
+Where a command needs an id, the scene prints it: a feature's handle on its `You see:` line, a door's direction on the exits line, a monster group's id and its members' ids in the encounter lines, a character's id in the party lines, and a spell's id with its mode keys under `Spells:`.
+
+### go
+
+Walks over cells the party has already seen, by the shortest path along open edges and open doors, and stops at anything new, saying why. Give a cell or a list of directions.
+
+```sh
+node tools/play.mjs mill-a go 4,1
+node tools/play.mjs mill-a go n n e e
+node tools/play.mjs mill-a go 3e
+```
+
+`go` stops when an encounter opens or a battle starts, when the party enters an area or sees a feature or journal entry for the first time, when a trap or a door event happens, when hit points change, when the light is nearly spent or goes out, when there is a way up or down on the cell, when a line goes to the referee's screen, and when a step is refused. It never crosses a closed door or a passage. If the way to a cell crosses a closed door, it says so and you open the door first. A `go` over five cells is five steps and one command in the log.
+
+### battle
+
+Plays one battle round for the party from short orders. See "Battle orders". It never plays more than one round, so you decide again after every round.
+
+### light
+
+Tries to light a torch or lantern until it catches, up to ten attempts, and stops as soon as a light burns. It refuses when a light already burns, because lighting another uses a second torch or flask. Pass `--force` to light one anyway. It picks the character who carries a tinder box, or name one; add `torch` or `lantern` to choose the source.
+
+```sh
+node tools/play.mjs mill-a light
+node tools/play.mjs mill-a light Pip lantern --tries 5
+```
+
+### sheet
+
+Prints each character's full sheet, pack, purse, valuables, spell book, and the mode key each memorized spell takes. `sheet Pip` prints one character.
+
+### journal
+
+Prints the whole journal with the game time of each entry.
+
+### help
+
+`help` lists the commands the server accepts now with the fields each needs, from the server's own descriptions. A `*` marks a required field. It also lists every memorized spell with its mode keys and what each mode takes as a target, and the referee commands the server accepts. `help <command_type>` gives one command's fields, an example body, and the nested types. `help <command_type> <field>` gives one field in full.
+
+```sh
+node tools/play.mjs mill-a help
+node tools/play.mjs mill-a help cast_spell
+node tools/play.mjs mill-a help resolve_battle_round declarations
+```
+
+### log
+
+Prints the slot's command log. See "The log, the counts, and the ledger".
+
+### ledger
+
+Prints one row for each return to town.
+
+### slots
+
+`node tools/play.mjs slots` lists every slot with its status and its command count.
+
+### brief
+
+`brief on` makes brief the default for the slot. `brief off` turns it back. `brief` alone says which it is.
+
+### fork
+
+`fork <new-slot>` copies the game as it stands, with its log and notes, into a new slot. The dice continue from the same state, so the same commands give the same rolls and a different choice branches from here. Use it to test one decision twice without risking the party.
+
+```sh
+node tools/play.mjs mill-a fork mill-a-retreat
+```
+
+### end
+
+Deletes the game from the server and marks the slot ended. The log, the ledger, and the notes stay readable.
+
+## Battle orders
+
+`battle` takes a default order for everyone who has to declare, and exceptions by name. It declares the round for the party, sends it, and prints the round.
+
+```sh
+node tools/play.mjs mill-a battle "attack g1"
+node tools/play.mjs mill-a battle "attack g1 close" Pip="cast sleep hd_budget g1" Moss=hold
+node tools/play.mjs mill-a battle front="attack g1" back="throw oil_flask g1"
+node tools/play.mjs mill-a battle "hold" Wren="withdraw swap Moss"
+node tools/play.mjs mill-a battle "attack g1" --dry
+```
+
+- A bare order is the default. `name=order` names one character, by name (a name with spaces works, quoted as the shell needs), by id, or by 1-based marching-order number (`2` is the second character in the `Party:` list). An order that names nobody is refused before anything is sent, and the refusal lists the party, so an order is never dropped silently. `front=order` names the members in melee reach of the group and `back=order` names the others. A named character beats `front` and `back`, which beat the default.
+- Quote an order that has spaces.
+- A character who has to declare and has no order holds, and the output says so. A character who can't declare (dead, or unable to act) is skipped, and the output says so.
+- A group is `g1`, `1`, `group-0001`, or its label (`goblins`). With one group left, you can leave the group out.
+- Before it sends anything, `battle` prints each declaration in words with its target, so you see every target. After the round it prints every roll the game made (attacks with the roll, the modifier, the number needed, and the armour class), every change in hit points, and whether the battle goes on.
+- `--dry` asks the server whether it would accept the orders and plays nothing.
+- A refused round plays nothing. The refusal names the character and the reason, and you change the orders and send again.
+
+| Order | Declares |
+| --- | --- |
+| `attack [group] [close] [with <weapon>] [backstab]` | Strike or shoot. `close` moves up first. A character in the back rank needs a missile weapon named with `with`. |
+| `close [group]` | The same as `attack ... close`. |
+| `advance [group]` | Move toward the group without attacking. |
+| `hold` | Do nothing this round. |
+| `retreat` | Fall back. The whole party must retreat to leave the battle, and then a chase begins. |
+| `withdraw [swap <member>]` | Fighting withdrawal, optionally trading places with another member. |
+| `turn` | Present a holy symbol to turn undead. |
+| `throw <item> [group]` | Throw a splash weapon, such as `oil_flask` or `holy_water`. |
+| `use <item> [target ...]` | Use a magic item by its item id. |
+| `cast <spell> [mode] [target ...] [reversed]` | Cast a memorized spell. Name the mode when the spell has more than one. A target is a group (`g1`), a monster id (`monster-0002` or `m2`), or a party member. |
+| `hide` | Hide, for a class that can. |
+| `{"action": ...}` | A raw declaration, for anything else. `help resolve_battle_round declarations` lists the fields. |
+
+The spell ids and mode keys are under `Spells:` in the scene and in `help`. When a spell fires one missile for each target, such as a missile spell, one target is repeated for every missile.
+
+## Referee verbs
+
+Use these only at the moments a referee at a table would act. Every use counts in the log as one referee-hat occasion with the commands it sent. `--no-referee` (or `$PLAY_NO_REFEREE`) refuses every `ref` verb, for a session where an agent must stay on the players' side.
+
+A line on the referee's screen that holds a "stop reading here" marker is cut at the start of the sentence that holds it, so a referee who only needs the first part isn't handed the rest. Pass `--all` to read the whole line.
+
+### ref view
+
+Prints the referee's view: the flags, the notes count, and the key for the area the party stands in. The key lists what the players read, what is there, what is hidden, what each feature holds, and what the referee is told to do. In town it prints the hooks, which is what the bxvtt referee panel shows there, and the first hook says how to begin play. It then says how many rules can start from town and doesn't print them, because they can hold a part's secrets. `ref view --all` lists them.
+
+- `ref view --level` prints the whole key for the party's level, with its guidance and a referee map of every cell. It holds every secret of the level, so use it only when a ruling needs it.
+- `ref view --level 2` prints level 2 of the party's part. `ref view --all-levels` prints every level. `--dungeon <id>` picks another part.
+- While an encounter is open, `ref view` also shows the monsters as the referee sees them.
+
+### ref log
+
+Prints the lines that went to the referee's screen alone and that you haven't read yet. A `do`, `go`, `battle`, or `light` that produced such lines tells you how many, without printing them. `ref log -n 10` prints the last ten again. `ref log --all` prints lines without the cut.
+
+### ref flag
+
+`ref flag <key> <value>` sets a flag, a named switch the adventure's rules read. A whole number or `true` or `false` is sent as that type, and anything else as text. Pass `--string` to force text.
+
+```sh
+node tools/play.mjs mill-a ref flag cellar.lamp lit
+```
+
+### ref do
+
+`ref do '<command json>'` sends any command the server accepts from a referee. `help` lists them.
+
+```sh
+node tools/play.mjs mill-a ref do '{"command_type":"end_encounter","outcome":"departed","resolve_area":true}'
+node tools/play.mjs mill-a ref do '{"command_type":"remove_coins","character_id":"character-0001","coins":{"pp":0,"gp":1,"ep":0,"sp":0,"cp":0}}'
+```
+
+### ref note and ref notes
+
+`ref note <text>` records a note in the game's own log and in the slot. Open every use of the referee's hat with one, so the log can class it. `ref notes` lists the notes so far.
+
+```sh
+node tools/play.mjs mill-a ref note "ruling: the rat is asleep; I roll 1d6 and it wakes on a 1"
+```
+
+### ref story
+
+Prints every quest and every rule the referee is told about, with the referee's text. It spoils the adventure. `ref story --site <part>` limits it to one part.
+
+### ref roll
+
+`ref roll 1d6 2d6+1` rolls dice through the game, so each roll is seeded and logged.
+
+### ref recruit
+
+`ref recruit '<party entry json>'` makes a character from the same entry that `new` reads and adds it to the party. Use it to replace the dead or to hire a retainer, as a table would.
+
+## The log, the counts, and the ledger
+
+The log records a command after the server accepts it. A refused command is kept in a separate file and counted apart, so the log holds only what the game accepted. Each entry carries:
+
+- its number, and the game clock after it;
+- the part and the area the command was given in, and the cell;
+- the command type, with a class (`walk`, `act`, or `upkeep`) and a kind (`moving`, `acting`, `fighting`, `town`, or `referee`);
+- the cells entered (`go` over five cells is one entry with five cells);
+- whether the command printed text the players hadn't read before in this slot: an area description, a feature line, or a journal entry;
+- whether an encounter opened, whether the feed held anything besides movement and upkeep, the deaths, and hit points before and after;
+- whether it was given as the referee, with the commands sent.
+
+The classes follow the measurement file of the playtest skill. Walk is moving, turning, stairs, and travel. Act is doors, listening, searching, treasure, encounter commands, battle rounds, casting, and using an item. Upkeep is lighting, resting, equipping, giving, dropping, reordering, buying, and preparing spells.
+
+`log` prints one line for each entry and the header. `log -n 20` prints the last twenty. `log --json` prints the header, every entry, and every refused command for a script. `log --counts` prints these totals for each part and for town, under these names: Commands, Steps, Walk, act, upkeep, New-text commands, Longest empty run, Encounters opened, Fights (with their rounds), Deaths, Wounded to 1, Hat occasions (by the reason the opening `ref note` starts with: `start`, `stuck`, `ruling`, `voice`, `audit`), Referee load per 100 commands, and Refusals. The log can't see your decision rows, so its longest empty run ignores them. `--counts` also prints, for each part:
+
+- the commands to the first encounter or new text, counted from the first command given at that part (so a part whose first command printed something new reads 1);
+- how each encounter ended, from the game's own outcome: `fought` (the monsters were beaten), `evaded` (the party got away, or escaped a chase), `turned` (undead were driven off), or `closed by the referee` with the outcome the referee gave (`parley` or `departed`), and `still open` for one that has not ended;
+- the rounds in each fight;
+- the refusals given at that part, besides the slot's total.
+
+Two endings can't be told apart from the events, so the tool doesn't count them. The game ends a talk only through the referee's `end_encounter`, so `talked` appears as a closing by the referee with the outcome `parley`, whatever the table said. And no event marks an encounter that was waited out. Count those by hand from your notes, and count decisions, discoveries, and death tags by hand too, as the measurement file says. A hat occasion is a run of referee verbs with no player command between them, and `log` and `log --counts` count it the same way.
+
+`ledger` prints one row for each return to town: the return's number and the command it came at, the game day and hour, the parts visited, experience for each survivor (with the monster and treasure parts), the treasure brought home in gold pieces, the coins spent in town (including a fee the referee took), the deaths, the quests completed, the commands since the last return, and the referee actions since the last return. A return the referee makes by placing the party in town counts too.
+
+## Slots on disk
+
+Each slot is a directory, `.build/play/<slot>/`, under the workspace. Nothing is shared between slots.
+
+| File | Holds |
+| --- | --- |
+| `slot.json` | The session id, the adventure file and its hash, the versions, the seeds, the party, the brief default, and the status. |
+| `adventure.json` | The copy of the adventure the game started with. |
+| `log.jsonl` | The command log. |
+| `refused.jsonl` | The refused commands. |
+| `referee-log.jsonl` | Every line that went to the referee's screen alone. |
+| `notes.jsonl` | The referee's notes. |
+| `seen.json`, `last-scene.json` | What the players have read, and what the last scene printed, for new-text counts and brief mode. |
+
+Don't edit these files by hand.
+
+## Feed text
+
+The feed is the list of lines a command produces. With `--bxvtt <checkout>` or `$BXVTT_DIR`, the lines come from bxvtt's own text module, so you read what a bxvtt player reads. That module is TypeScript, which plain Node can't load, so the tool runs it through the `tsx` that the checkout already has in `node_modules/.bin`. Nothing is installed in the workspace. If the checkout isn't there, or has no `tsx`, the tool stops before it sends a command and says what to do. `new` records which feed you used.
+
+Without the option, a plain renderer in the tool writes one line for each event from the event's own fields, with names in place of ids. Its wording differs from bxvtt's. The two read the same events, so the facts are the same.
+
+## Options and environment
+
+| Option | Meaning |
+| --- | --- |
+| `--url <address>` | The bxapi server. Else `$BXAPI_URL`, else `http://127.0.0.1:8651`. |
+| `--bxvtt <checkout>` | Read feed text from bxvtt. Else `$BXVTT_DIR`. |
+| `--adventure <file>` | The adventure for `new`. Else `$PLAY_ADVENTURE`, else the workspace's only `.json` file. |
+| `--brief`, `--full` | Print what changed, or everything, for this call. |
+| `--no-referee` | Refuse every `ref` verb. Also `$PLAY_NO_REFEREE`. |
+| `--root <dir>` | The workspace root, for tests. Else `$PLAY_ROOT`, else the parent of `tools/`. |
+
+## What no command does
+
+Observed at bxapi 0.4.0. `help` lists what the server accepts today, so check it when the version changes.
+
+- No referee command deals damage, sets hit points, or sets a creature's stance. A hit the referee rules by hand can't be applied. Rule around it, and write a note.
+- `end_encounter` without `resolve_area` leaves the area's creatures to return at the party's next step inside the area. With `resolve_area` set, they are gone for good.
+- Playtesters at bxapi 0.4.0 reported that a full retreat starts a chase, that `wait` resolves each chase round, and that only the referee's `end_encounter` closed a chase that ran long.
+
+## The self-test
+
+`node tools/play.mjs --self-test` runs the tool's own tests. The scene tests use invented adventures and canned views, so they need no server. They check that a feature behind a wall or a closed door is never listed, that one around a corner is, that a feature of a multi-cell area is listed from every cell of the area, that a passage is never printed as open and never crossed, and that nothing is labelled as seen now. The order, ledger, log, brief, slot, and renderer tests need no server either.
+
+The online test plays a tiny invented adventure from party creation to a return to town, and says `skip` when no server answers at `--url` or `$BXAPI_URL`. The bxvtt test runs only when `--bxvtt` or `$BXVTT_DIR` names a checkout. Run the self-test before a round of play, and again after you patch the tool.

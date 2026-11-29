@@ -1,0 +1,630 @@
+// The player's verbs: new, look, map, do, go, battle, light, sheet, journal, help, log, ledger, slots, end, brief, fork.
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { ApiError, describeProblem } from './api.mjs';
+import { createHelp } from './help.mjs';
+import { currentLevel, drawPlayerMap, formatClock, parseDirection, shortestPath } from './geometry.mjs';
+import { buildRound, describeDeclarations, OrderError } from './orders.mjs';
+import { createRuntime, takeNewText, TOOL_VERSION, UserError } from './runtime.mjs';
+import { hpChanges as sceneHpChanges, inTheDark, spellLines } from './scene.mjs';
+import { computeCounts, computeLedger, formatCounts, formatLedger, occasionCount } from './stats.mjs';
+import { listSlots, openSlot, SLOT_NAME } from './slot.mjs';
+
+// ---------------------------------------------------------------- shared helpers
+
+/** Open a slot that exists and, unless `readOnly`, still has a game on the server. */
+export function useSlot(ctx, slot, { readOnly = false } = {}) {
+  const store = openSlot(ctx.root, slot);
+  const meta = store.meta();
+  if (!meta) {
+    const others = listSlots(ctx.root).map((s) => s.slot);
+    throw new UserError(
+      `No game in slot "${slot}". Start one with: node tools/play.mjs ${slot} new '<party json>' <seed>` +
+        (others.length ? `\nSlots that exist: ${others.join(', ')}.` : ''),
+    );
+  }
+  if (!readOnly && meta.status === 'ended') {
+    throw new UserError(`The game in slot "${slot}" has ended and was deleted from the server. Its log is still readable: log, ledger, ref notes. Start a new game in another slot with new.`);
+  }
+  return { store, meta, rt: readOnly ? null : createRuntime(ctx, store, meta) };
+}
+
+let commandKinds = null;
+async function isRefereeCommand(ctx, type) {
+  if (!commandKinds) {
+    const page = await ctx.client.get('/v1/rules/commands?limit=200');
+    commandKinds = new Map(page.items.map((c) => [c.command_type, c.kind]));
+  }
+  return commandKinds.get(type) === 'referee';
+}
+
+export function parseJsonArg(text, what) {
+  if (text === undefined) throw new UserError(`${what} needs a JSON argument. Example: do '{"command_type":"move_party","direction":"north"}'`);
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new UserError(`${what} is not valid JSON (${error.message}). Quote the whole JSON in single quotes.`);
+  }
+}
+
+const hashOf = (text) => createHash('sha256').update(text).digest('hex');
+
+// ---------------------------------------------------------------- new
+
+/** The adventure file: --adventure, then $PLAY_ADVENTURE, then the file workspace.json names, then the only other .json file at the workspace root. */
+export function findAdventureFile(ctx) {
+  const given = ctx.options.adventure ?? process.env.PLAY_ADVENTURE;
+  if (given) {
+    if (!existsSync(given)) throw new UserError(`The adventure file ${given} does not exist.`);
+    return given;
+  }
+  // A workspace records its adventure's file name in workspace.json, which is not itself an adventure.
+  const record = join(ctx.root, 'workspace.json');
+  if (existsSync(record)) {
+    try {
+      const built = join(ctx.root, `${JSON.parse(readFileSync(record, 'utf8')).slug}.json`);
+      if (existsSync(built)) return built;
+    } catch {
+      // An unreadable record is the same as none: fall back to the files at the root.
+    }
+  }
+  const files = existsSync(ctx.root) ? readdirSync(ctx.root).filter((f) => f.endsWith('.json') && f !== 'workspace.json') : [];
+  if (files.length === 1) return join(ctx.root, files[0]);
+  throw new UserError(
+    files.length
+      ? `More than one .json file sits at the workspace root (${files.join(', ')}). Say which to play with --adventure <file> or $PLAY_ADVENTURE.`
+      : `No adventure to play. Build one, or pass --adventure <file> or set $PLAY_ADVENTURE. The workspace root has no .json file.`,
+  );
+}
+
+function readParty(ctx, rest) {
+  let source = ctx.options.party;
+  let seedArg = rest[0];
+  if (source === undefined) {
+    source = rest[0];
+    seedArg = rest[1];
+  }
+  if (!source) throw new UserError(`new needs a party. Example: new '[{"name":"Wren","class_id":"fighter","purchases":["sword"],"equip":["sword"]}]' 4\nOr give a file: new --party party.json 4`);
+  let text = source;
+  if (source.startsWith('@') || (!source.trim().startsWith('[') && existsSync(source))) text = readFileSync(source.replace(/^@/, ''), 'utf8');
+  let party;
+  try {
+    party = JSON.parse(text);
+  } catch (error) {
+    throw new UserError(`The party is not valid JSON (${error.message}).`);
+  }
+  if (!Array.isArray(party) || party.length === 0) throw new UserError('The party must be a JSON list with one entry for each character.');
+  const seed = Number(ctx.options.seed ?? seedArg ?? 1);
+  if (!Number.isInteger(seed) || seed < 0) throw new UserError(`The game seed "${seedArg}" is not a whole number.`);
+  return { party, seed };
+}
+
+function creationRequest(spec, seedFallback, seed) {
+  const classId = spec.class_id ?? spec.class;
+  return {
+    name: spec.name,
+    class_id: classId,
+    alignment: spec.alignment ?? 'lawful',
+    purchases: (spec.purchases ?? []).map((item) => (typeof item === 'string' ? { item_id: item } : item)),
+    equip_item_ids: spec.equip ?? spec.equip_item_ids ?? [],
+    starting_spell_ids: spec.spells ?? spec.starting_spell_ids ?? [],
+    ...(spec.adjustment ? { adjustment: spec.adjustment } : {}),
+    ...(spec.extra_languages ? { extra_languages: spec.extra_languages } : {}),
+    seed: seed ?? spec.seed ?? seedFallback,
+  };
+}
+
+/** Create one character, naming the character in any refusal. Returns { character, rolls, seed }. */
+export async function createCharacter(ctx, spec, seedFallback) {
+  const tries = ctx.options.autoSeed ? 25 : 1;
+  const start = spec.seed ?? seedFallback;
+  let last;
+  for (let i = 0; i < tries; i += 1) {
+    const request = creationRequest(spec, seedFallback, start + i);
+    try {
+      const made = await ctx.client.post('/v1/generate/character', request);
+      return { character: made.character, rolls: made.rolls, seed: request.seed };
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 422) throw error;
+      last = { error, request };
+      const codes = (error.problem?.rejections ?? []).map((r) => r.code);
+      if (!codes.some((c) => c.includes('requirements_not_met')) || i === tries - 1) break;
+    }
+  }
+  const { error, request } = last;
+  const rej = error.problem?.rejections ?? [];
+  const reason = rej.map((r) => `${r.code} ${JSON.stringify(r.params ?? {})}`).join('; ') || error.problem?.detail || error.message;
+  const lines = [`Could not create ${spec.name} (${request.class_id}, seed ${request.seed}): ${error.problem?.detail ?? ''}`.trim(), `  Server reason: ${reason}`];
+  if (rej.some((r) => r.code.includes('requirements_not_met'))) {
+    lines.push(`  Next: this seed does not meet the class minimum. Give ${spec.name} another "seed" in the party file, or pass --auto-seed to try the next seeds.`);
+  } else if (rej.some((r) => r.code.includes('insufficient_funds'))) {
+    try {
+      const bare = await ctx.client.post('/v1/generate/character', { ...request, purchases: [], equip_item_ids: [] });
+      lines.push(`  ${spec.name} has ${JSON.stringify(bare.character.inventory?.purse ?? {})} at seed ${request.seed}. Remove something from the purchases, or buy it in town after pooling coins with give_items.`);
+    } catch {
+      lines.push('  Next: remove something from the purchases, or buy it in town.');
+    }
+  } else if (rej.some((r) => r.code.includes('equip'))) {
+    lines.push('  Next: that class cannot use the item. Change the equip list.');
+  } else if (rej.some((r) => r.code.includes('capacity_mismatch'))) {
+    lines.push('  Next: a magic-user or an elf needs exactly one first-level spell in "spells", such as "sleep".');
+  }
+  throw new UserError(lines.join('\n'));
+}
+
+export async function verbNew(ctx, slot, rest) {
+  if (!SLOT_NAME.test(slot)) throw new UserError(`"${slot}" is not a usable slot name. Use letters, digits, dots, dashes, and underscores.`);
+  const store = openSlot(ctx.root, slot);
+  if (store.exists() && !ctx.options.replace && !ctx.options.dryRun) {
+    throw new UserError(`Slot "${slot}" already has a game (${store.meta().status}). Pick another name, or end it first with: node tools/play.mjs ${slot} end, or pass --replace.`);
+  }
+  const { party, seed } = readParty(ctx, rest);
+  const file = findAdventureFile(ctx);
+  const adventureText = readFileSync(file, 'utf8');
+  let doc;
+  try {
+    doc = JSON.parse(adventureText);
+  } catch (error) {
+    throw new UserError(`The adventure file ${file} is not valid JSON (${error.message}).`);
+  }
+  const meta = await ctx.client.get('/v1/meta');
+  const made = [];
+  for (const spec of party) made.push({ spec, ...(await createCharacter(ctx, spec, seed)) });
+
+  if (ctx.options.dryRun) {
+    ctx.out('Dry run: nothing was started. Each character as the seeds roll it:');
+    for (const m of made) {
+      const c = m.character;
+      ctx.out(`  ${c.name}, ${m.spec.class_id ?? m.spec.class}, seed ${m.seed}: ${c.current_hp ?? c.hit_points ?? '?'} hit points; scores ${JSON.stringify(c.scores ?? c.ability_scores ?? {})}; purse after purchases ${JSON.stringify(c.inventory?.purse ?? {})}`);
+      const hp = m.rolls?.hit_point_roll?.hit_points;
+      const gold = m.rolls?.gold_roll;
+      if (hp !== undefined || gold) ctx.out(`    hit point roll ${hp ?? '?'}, starting gold roll ${JSON.stringify(gold?.rolls ?? '?')} (${gold?.gold ?? gold?.total ?? '?'})`);
+    }
+    return;
+  }
+
+  if (store.exists() && ctx.options.replace) {
+    await endGame(ctx, slot, { quiet: true });
+    store.remove();
+  }
+  let uploaded;
+  try {
+    uploaded = await ctx.client.post('/v1/adventures', doc);
+  } catch (error) {
+    if (error instanceof ApiError) throw new UserError(`The server did not accept the adventure ${file}.\n${describeProblem(error)}\nNext: run the build's validation to see which part it dislikes.`);
+    throw error;
+  }
+  let session;
+  try {
+    session = await ctx.client.post('/v1/sessions', {
+      adventure_id: uploaded.id,
+      party_document: { kind: 'party', schema_version: meta.schema_version, engine_version: meta.engine_version, payload: { characters: made.map((m) => m.character) } },
+      seed,
+    });
+  } catch (error) {
+    await ctx.client.del(`/v1/adventures/${uploaded.id}`).catch(() => {});
+    if (error instanceof ApiError) throw new UserError(`The server did not start a game.\n${describeProblem(error)}`);
+    throw error;
+  }
+  const hash = hashOf(adventureText);
+  const shownFile = relative(ctx.root, resolve(file)) || file;
+  store.create(
+    {
+      slot,
+      sessionId: session.id,
+      adventureId: uploaded.id,
+      adventureFile: shownFile,
+      adventureHash: hash,
+      adventureName: doc.payload?.name,
+      tool: TOOL_VERSION,
+      apiVersion: meta.api_version,
+      engineVersion: meta.engine_version,
+      schemaVersion: meta.schema_version,
+      url: ctx.client.base,
+      seed,
+      characterSeeds: made.map((m) => m.seed),
+      party: made.map((m) => ({ name: m.character.name, class_id: m.spec.class_id ?? m.spec.class })),
+      feedText: ctx.bxvtt?.ok ? `bxvtt ${ctx.bxvtt.root}` : 'plain',
+      created: new Date().toISOString(),
+      status: 'active',
+      brief: Boolean(ctx.options.brief),
+    },
+    adventureText,
+  );
+  const view = await ctx.client.get(`/v1/sessions/${session.id}/view`);
+  const rt = createRuntime(ctx, store, store.meta());
+  ctx.renderer.learn(view);
+  ctx.out(`Game "${slot}" started.`);
+  ctx.out(`Tool play ${TOOL_VERSION}; bxapi ${meta.api_version}, engine ${meta.engine_version}, schema ${meta.schema_version}; game seed ${seed}; character seeds ${made.map((m) => m.seed).join(', ')}.`);
+  ctx.out(`Adventure ${shownFile} (sha256 ${hash.slice(0, 16)}); feed text: ${ctx.bxvtt?.ok ? 'bxvtt' : 'plain'}.`);
+  ctx.out(`${view.adventure_name}. ${view.adventure_description}`);
+  ctx.out('');
+  takeNewText(store, rt.sceneFor(view));
+  rt.printScene(view, { brief: false });
+}
+
+// ---------------------------------------------------------------- look, map
+
+export async function verbLook(ctx, slot) {
+  const { rt } = useSlot(ctx, slot);
+  const view = await rt.getView();
+  ctx.renderer.learn(view);
+  const scene = rt.printScene(view, { map: true, mapFeatures: Boolean(ctx.options.mapFeatures), brief: Boolean(ctx.options.brief) });
+  takeNewText(rt.store, scene);
+}
+
+export async function verbMap(ctx, slot) {
+  const { rt } = useSlot(ctx, slot);
+  const view = await rt.getView();
+  const level = currentLevel(view);
+  if (!level) return ctx.out('The party is in town, so there is no map. Travel to a place first.');
+  ctx.out(drawPlayerMap(level, view.location.position));
+}
+
+// ---------------------------------------------------------------- do
+
+export async function verbDo(ctx, slot, rest) {
+  const { rt, store } = useSlot(ctx, slot);
+  const command = parseJsonArg(rest[0], 'do');
+  if (!command.command_type) throw new UserError('The command needs a "command_type". Run `help` to list the commands legal now.');
+  if (await isRefereeCommand(ctx, command.command_type)) {
+    throw new UserError(`${command.command_type} is a referee command. Send it under the referee's hat with: ref do '<json>'`);
+  }
+  const { accepted, outcome, before } = await rt.send(command);
+  if (!accepted) return rt.printRefusal(command, outcome, before);
+  const scene = rt.sceneFor(outcome.view);
+  const fresh = takeNewText(store, scene);
+  rt.logPlayer({ command, before, outcome, newText: fresh });
+  rt.printFeed({ outcome, before });
+  rt.printHp(before, outcome.view);
+  rt.printScene(outcome.view, { hpLine: false });
+}
+
+// ---------------------------------------------------------------- go
+
+const GO_QUIET = new Set(['party_moved', 'location_entered', 'wandering_check', 'hit_points_reported', 'detection_rolled']);
+
+function parseGoTarget(args) {
+  const joined = args.join(' ').trim();
+  const cell = joined.match(/^\(?\s*(-?\d+)\s*[, ]\s*(-?\d+)\s*\)?$/);
+  if (cell) return { cell: [Number(cell[1]), Number(cell[2])] };
+  const dirs = [];
+  for (const word of args.flatMap((a) => a.split(/[\s,]+/)).filter(Boolean)) {
+    const counted = word.match(/^(\d+)([nesw]|north|east|south|west)$/i);
+    const d = parseDirection(counted ? counted[2] : word);
+    if (!d) throw new UserError(`go takes a cell, such as go 4,7, or directions, such as go n n e. "${word}" is neither.`);
+    for (let i = 0; i < (counted ? Number(counted[1]) : 1); i += 1) dirs.push(d);
+  }
+  if (!dirs.length) throw new UserError('go takes a cell, such as go 4,7, or directions, such as go n n e.');
+  return { dirs };
+}
+
+export async function verbGo(ctx, slot, rest) {
+  const { rt, store } = useSlot(ctx, slot);
+  const target = parseGoTarget(rest);
+  let view = await rt.getView();
+  ctx.renderer.learn(view);
+  if (view.location?.kind !== 'dungeon' || view.mode !== 'exploring') {
+    throw new UserError(`The party can't walk now: it is ${view.mode === 'exploring' ? 'in town' : view.mode}. Run \`help\` to see what is legal.`);
+  }
+  const level = currentLevel(view);
+  let directions = target.dirs;
+  if (target.cell) {
+    const found = shortestPath(level, view.location.position, target.cell);
+    if (!found.path) {
+      const why = {
+        'unknown-cell': `(${target.cell}) is not a cell the party has seen. go only walks over cells on the party's map. Use do with move_party to explore.`,
+        'closed-door': `The way to (${target.cell}) crosses a closed door. Open it first (open_door), then go again.`,
+        'no-path': `No path of open edges and open doors on the party's map leads to (${target.cell}). A passage may be barred, and go never tries one. Use do with move_party.`,
+      }[found.reason];
+      throw new UserError(why);
+    }
+    if (found.path.length === 0) return ctx.out(`The party is already at (${target.cell[0]}, ${target.cell[1]}).`);
+    directions = found.path;
+  }
+
+  const first = view;
+  const seenNow = store.seen();
+  const events = [];
+  const keys = new Set();
+  let steps = 0;
+  let last = null;
+  let reason = null;
+  let before = view;
+  for (const direction of directions) {
+    const command = { command_type: 'move_party', direction };
+    const sent = await rt.send(command);
+    if (!sent.accepted) {
+      if (steps === 0) return rt.printRefusal(command, sent.outcome, sent.before);
+      ctx.out(`Stopped after ${steps} step${steps === 1 ? '' : 's'}: the next step was refused.`);
+      rt.printRefusal(command, sent.outcome, sent.before);
+      reason = 'refused';
+      break;
+    }
+    steps += 1;
+    before = sent.before;
+    last = sent;
+    events.push(...(sent.outcome.events ?? []));
+    const after = sent.outcome.view;
+    const scene = rt.sceneFor(after);
+    const fresh = scene.textKeys.filter((k) => !seenNow.has(k));
+    fresh.forEach((k) => {
+      seenNow.add(k);
+      keys.add(k);
+    });
+    const loud = (sent.outcome.events ?? []).filter((e) => e.visibility !== 'referee' && !GO_QUIET.has(e.event_type));
+    const hidden = (sent.outcome.events ?? []).some((e) => e.visibility === 'referee' && !GO_QUIET.has(e.event_type) && e.event_type !== 'detection_rolled');
+    const level2 = currentLevel(after);
+    const here = after.location.position;
+    const onTransition = (level2?.transitions ?? []).some((t) => t.kind !== 'passage' && t.position[0] === here[0] && t.position[1] === here[1]);
+    const hpMoved = JSON.stringify((sent.before.party ?? []).map((m) => m.current_hp)) !== JSON.stringify((after.party ?? []).map((m) => m.current_hp));
+    const wasDark = inTheDark(sent.before);
+    if (after.mode !== 'exploring') reason = `the party is now in ${after.mode} mode`;
+    else if (loud.length) reason = `something happened (${[...new Set(loud.map((e) => e.event_type.replace(/_/g, ' ')))].join(', ')})`;
+    else if (hidden) reason = 'a line went to the referee\'s screen';
+    else if (fresh.length) reason = `something new: ${[...new Set(fresh.map((k) => ({ a: 'an area description', f: 'a feature', j: 'a journal entry' })[k[0]]))].join(', ')}`;
+    else if (inTheDark(after) && !wasDark) reason = 'the light went out';
+    else if (scene.lightLow && !rt.lowSeen) {
+      rt.lowSeen = true;
+      reason = 'the light is nearly spent';
+    } else if (hpMoved) reason = 'hit points changed';
+    else if (onTransition && steps < directions.length) reason = 'there is a way up, down, or through here';
+    if (reason) break;
+  }
+  const finalView = last.outcome.view;
+  const facts = { events, view: finalView, messages: [] };
+  const logged = rt.logPlayer({ command: { command_type: 'move_party', direction: directions[0] }, before: first, outcome: facts, via: 'go', cells: steps, newText: [...keys] });
+  store.saveSeen(seenNow);
+  rt.printFeed({ outcome: last.outcome, before, quietIfEmpty: true });
+  rt.printHp(first, finalView);
+  if (reason) ctx.out(`Stopped after ${steps} of ${directions.length} step${directions.length === 1 ? '' : 's'}: ${reason}.`);
+  else ctx.out(`Arrived at (${finalView.location.position[0]}, ${finalView.location.position[1]}) after ${steps} step${steps === 1 ? '' : 's'}.`);
+  rt.printScene(finalView, { hpLine: false });
+  void logged;
+}
+
+// ---------------------------------------------------------------- battle
+
+export async function verbBattle(ctx, slot, rest) {
+  const { rt, store } = useSlot(ctx, slot);
+  const view = await rt.getView();
+  ctx.renderer.learn(view);
+  if (!rest.length) {
+    ctx.out('battle plays one round for the party from short orders, and never more than one.');
+    ctx.out('  battle "attack g1"                            everyone who has to declare attacks group 1');
+    ctx.out('  battle "attack g1" Bo="cast sleep g1" Cy=hold   a default order and exceptions, by name, id, or number');
+    ctx.out('  battle front="attack g1 close" back="throw oil_flask g1"');
+    ctx.out('Orders: attack [group] [close] [with <weapon>] [backstab] | close [group] | advance [group] | hold | retreat | withdraw [swap <member>] | turn | throw <item> [group] | use <item> [target...] | cast <spell> [mode] [target...] [reversed] | hide | {raw json}');
+    ctx.out('Add --dry to check the orders with the server without playing the round.');
+    return;
+  }
+  let round;
+  try {
+    round = buildRound(rest, view);
+  } catch (error) {
+    if (error instanceof OrderError) throw new UserError(error.message);
+    throw error;
+  }
+  ctx.out('Orders for this round:');
+  describeDeclarations(round.declarations, view).forEach((l) => ctx.out(l));
+  round.notes.forEach((n) => ctx.out(`  Note: ${n}`));
+  if (ctx.options.dry) {
+    const preview = await ctx.client.post(`/v1/sessions/${rt.meta.sessionId}/battle-round/preview`, { declarations: round.declarations });
+    const bad = Object.entries(preview.rejections ?? {}).filter(([, list]) => list.length);
+    if (!bad.length) return ctx.out('The server would accept these orders. Nothing was played.');
+    for (const [id, list] of bad) {
+      const name = view.party.find((m) => m.id === id)?.name ?? id;
+      ctx.out(`  ${name}: ${ctx.renderer.refusal({ rejections: list }, view).join(' ')} (${list.map((r) => r.code).join(', ')})`);
+    }
+    return ctx.out('Nothing was played. Fix the orders and run battle again.');
+  }
+  const command = { command_type: 'resolve_battle_round', declarations: round.declarations };
+  const { accepted, outcome, before } = await rt.send(command);
+  if (!accepted) {
+    rt.printRefusal(command, outcome, before);
+    return ctx.out('  No round was played. Change the orders and run battle again.');
+  }
+  const fresh = takeNewText(store, rt.sceneFor(outcome.view));
+  rt.logPlayer({ command, before, outcome, newText: fresh });
+  rt.printFeed({ outcome, before });
+  const changes = sceneHpChanges(before, outcome.view);
+  ctx.out(changes.length ? 'Hit point changes:' : 'No hit point changed.');
+  changes.forEach((c) => ctx.out(`  ${c}.`));
+  const mode = outcome.view.mode;
+  ctx.out(
+    {
+      battle: 'One round played. The battle goes on: decide again, then run battle with new orders.',
+      encounter: 'One round played. The party is in an encounter again (a chase or a standoff). Run `help` to see what is legal.',
+      exploring: 'One round played. The battle is over and the party is exploring.',
+      game_over: 'One round played. Every member of the party is down or dead.',
+      victory: 'One round played. The adventure is won.',
+    }[mode] ?? `One round played. The party is ${mode}.`,
+  );
+  rt.printScene(outcome.view, { hpLine: false });
+}
+
+// ---------------------------------------------------------------- light
+
+export async function verbLight(ctx, slot, rest) {
+  const { rt, store } = useSlot(ctx, slot);
+  let view = await rt.getView();
+  ctx.renderer.learn(view);
+  const s = view.supplies;
+  if (s && (s.light_burning_rounds > 0 || s.light_permanent) && !ctx.options.force) {
+    throw new UserError(`A light is already burning (${s.light_permanent ? 'with no end' : `${Math.floor(s.light_burning_rounds / 60)} turns left`}). Lighting another would use up a second torch or oil flask. Pass --force to light one anyway.`);
+  }
+  const has = (m, id) => (m.inventory?.items ?? []).some((i) => (i.template?.id ?? i.item_id ?? i.id) === id && (i.quantity ?? 1) > 0);
+  const living = (view.party ?? []).filter((m) => !(m.conditions ?? []).includes('dead'));
+  const named = rest.find((w) => living.some((m) => m.name.toLowerCase() === w.toLowerCase() || m.id === w));
+  const itemWord = rest.find((w) => ['torch', 'lantern'].includes(w));
+  const member = named ? living.find((m) => m.name.toLowerCase() === named.toLowerCase() || m.id === named) : living.find((m) => has(m, 'tinder_box')) ?? living.find((m) => has(m, 'torch') || has(m, 'lantern')) ?? living[0];
+  if (!member) throw new UserError('Nobody in the party can light anything.');
+  const item = itemWord ?? (has(member, 'lantern') && has(member, 'oil_flask') ? 'lantern' : 'torch');
+  const tries = Number(ctx.options.tries ?? 10);
+  const first = view;
+  const events = [];
+  let attempts = 0;
+  let last = null;
+  let before = view;
+  while (attempts < tries) {
+    const command = { command_type: 'light_source', character_id: member.id, item_id: item };
+    const sent = await rt.send(command);
+    if (!sent.accepted) {
+      if (attempts === 0) return rt.printRefusal(command, sent.outcome, sent.before);
+      rt.printRefusal(command, sent.outcome, sent.before);
+      break;
+    }
+    attempts += 1;
+    before = sent.before;
+    last = sent;
+    events.push(...(sent.outcome.events ?? []));
+    const v = sent.outcome.view;
+    if (!((v.supplies?.light_burning_rounds ?? 0) > 0 || v.supplies?.light_permanent) && attempts < tries) rt.printFeed({ outcome: sent.outcome, before: sent.before, quietIfEmpty: true });
+    if ((v.supplies?.light_burning_rounds ?? 0) > 0 || v.supplies?.light_permanent) break;
+  }
+  if (!last) return;
+  const finalView = last.outcome.view;
+  const fresh = takeNewText(store, rt.sceneFor(finalView));
+  rt.logPlayer({ command: { command_type: 'light_source', character_id: member.id, item_id: item }, before: first, outcome: { events, view: finalView }, via: 'light', attempts, newText: fresh });
+  rt.printFeed({ outcome: last.outcome, before });
+  const lit = (finalView.supplies?.light_burning_rounds ?? 0) > 0 || finalView.supplies?.light_permanent;
+  ctx.out(lit ? `${member.name}'s ${item} is lit after ${attempts} attempt${attempts === 1 ? '' : 's'}.` : `No light after ${attempts} attempt${attempts === 1 ? '' : 's'}. Run light again to keep trying, or check the pack with sheet.`);
+  rt.printScene(finalView);
+}
+
+// ---------------------------------------------------------------- sheet, journal, help
+
+const compactItem = (i) => `${i.quantity ?? 1} ${i.template?.id ?? i.display ?? i.item_id ?? i.id ?? '?'}${i.instance_id ? ` [${i.instance_id}]` : ''}`;
+
+export async function verbSheet(ctx, slot, rest) {
+  const { rt } = useSlot(ctx, slot);
+  const view = await rt.getView();
+  const wanted = rest[0]?.toLowerCase();
+  const members = (view.party ?? []).filter((m) => !wanted || m.name.toLowerCase().startsWith(wanted) || m.id === wanted);
+  if (!members.length) throw new UserError(`No party member matches "${rest[0]}". The party: ${view.party.map((m) => `${m.name} [${m.id}]`).join(', ')}.`);
+  for (const m of members) {
+    const inv = m.inventory ?? {};
+    ctx.out(`${m.id} ${m.name}, ${m.class_name} ${m.level} (${m.alignment}), ${m.current_hp}/${m.max_hp} hp, AC ${m.armour_class}, THAC0 ${m.thac0}, XP ${m.xp}/${m.xp_next_level ?? 'top level'}${(m.conditions ?? []).length ? `, ${m.conditions.join(', ')}` : ''}`);
+    ctx.out(`  scores ${JSON.stringify(m.scores)}; saves ${JSON.stringify(m.saves)}; moves ${m.encounter_rate_feet} ft a round in a fight`);
+    if (Object.keys(m.thief_skills ?? {}).length) ctx.out(`  thief skills ${JSON.stringify(m.thief_skills)}`);
+    ctx.out(`  wielding ${JSON.stringify((inv.wielded ?? []).map((w) => w.template?.id ?? w.display ?? w.instance_id))}, armour ${inv.worn_armour?.template?.id ?? 'none'}, shield ${inv.shield ? 'yes' : 'no'}`);
+    ctx.out(`  pack: ${(inv.items ?? []).map(compactItem).join('; ') || 'empty'}`);
+    ctx.out(`  purse ${JSON.stringify(inv.purse ?? {})}; valuables ${JSON.stringify(inv.valuables ?? [])}`);
+    if ((m.spell_book ?? []).length || (m.memorized_spells ?? []).length) {
+      ctx.out(`  spell book ${JSON.stringify(m.spell_book)}; memorized ${JSON.stringify((m.memorized_spells ?? []).map((s) => s.spell_id ?? s))}; preparable ${JSON.stringify(m.preparable_spells ?? [])}${m.needs_sleep_to_prepare ? ' (needs a night\'s rest before preparing)' : ''}`);
+    }
+  }
+  const lines = spellLines({ ...view, party: members });
+  if (lines.length) {
+    ctx.out('Spell modes:');
+    lines.forEach((l) => ctx.out(l));
+  }
+}
+
+export async function verbJournal(ctx, slot) {
+  const { rt } = useSlot(ctx, slot);
+  const view = await rt.getView();
+  if (!(view.journal ?? []).length) return ctx.out('The journal is empty.');
+  for (const entry of view.journal) ctx.out(`[${formatClock(entry.rounds)}] ${entry.text}`);
+}
+
+export async function verbHelp(ctx, slot, rest) {
+  const help = createHelp(ctx.client);
+  if (rest[0]) return (await help.command(rest[0], rest[1])).forEach((l) => ctx.out(l));
+  const { rt, meta } = useSlot(ctx, slot);
+  const view = await rt.getView();
+  (await help.legal(meta.sessionId, view)).forEach((l) => ctx.out(l));
+}
+
+// ---------------------------------------------------------------- log, ledger
+
+function entryLine(e) {
+  const when = formatClock(e.clock ?? 0);
+  if (e.kind === 'referee') {
+    return `#${e.n} ${when} ${e.site}${e.areaName ? `/${e.areaName}` : ''} REFEREE ${e.verb}${(e.commands ?? []).length ? ` [${e.commands.join(', ')}]` : ''}${e.noteText ? ` "${e.noteText.slice(0, 80)}"` : ''}`;
+  }
+  const pos = e.position ? ` (${e.position[0]},${e.position[1]})` : '';
+  const tags = [e.via ? `via ${e.via}${e.attempts > 1 ? ` x${e.attempts}` : ''}` : '', e.cells ? `${e.cells} cell${e.cells === 1 ? '' : 's'}` : '', e.newText ? 'new text' : '', e.encounterOpened ? 'encounter' : '', (e.deaths ?? []).length ? `died: ${e.deaths.map((d) => d.name).join(', ')}` : ''].filter(Boolean);
+  return `#${e.n} ${when} ${e.site}${e.areaName ? `/${e.areaName}` : ''}${pos} ${e.commandType}${tags.length ? ` [${tags.join('; ')}]` : ''}`;
+}
+
+export async function verbLog(ctx, slot) {
+  const { store, meta } = useSlot(ctx, slot, { readOnly: true });
+  const entries = store.entries();
+  const refused = store.refused();
+  if (ctx.options.json) {
+    return ctx.out(JSON.stringify({ header: meta, entries, refused }, null, 2));
+  }
+  ctx.out(`Slot ${slot}: tool ${meta.tool}; bxapi ${meta.apiVersion}, engine ${meta.engineVersion}; adventure ${meta.adventureFile} (sha256 ${String(meta.adventureHash).slice(0, 16)}); game seed ${meta.seed}; character seeds ${(meta.characterSeeds ?? []).join(', ')}; feed text ${meta.feedText}; status ${meta.status}.`);
+  if (ctx.options.counts) {
+    ctx.out(formatCounts(computeCounts(entries, refused)));
+    return;
+  }
+  const shown = ctx.options.n ? entries.slice(-Number(ctx.options.n)) : entries;
+  shown.forEach((e) => ctx.out(entryLine(e)));
+  ctx.out(`${entries.filter((e) => e.kind !== 'referee').length} accepted player commands, ${occasionCount(entries)} referee occasions. ${refused.length} refused command${refused.length === 1 ? ' is' : 's are'} kept apart and not shown.`);
+  if (shown.length < entries.length) ctx.out(`(Showing the last ${shown.length} of ${entries.length} entries. Leave off -n to see all.)`);
+}
+
+export async function verbLedger(ctx, slot) {
+  const { store } = useSlot(ctx, slot, { readOnly: true });
+  ctx.out(formatLedger(computeLedger(store.entries())));
+}
+
+// ---------------------------------------------------------------- slots, end, brief, fork
+
+export async function verbSlots(ctx) {
+  const slots = listSlots(ctx.root);
+  if (!slots.length) return ctx.out('No slots yet. Start one with: node tools/play.mjs <slot> new \'<party json>\' <seed>');
+  for (const s of slots) {
+    const m = s.meta;
+    ctx.out(`${s.slot}: ${m.status}${m.brief ? ', brief' : ''}; ${m.adventureName ?? m.adventureFile}; seed ${m.seed}; ${s.commands} commands${s.last ? `; last at ${formatClock(s.last.clock ?? 0)} in ${s.last.siteName ?? s.last.site}` : ''}; party ${(m.party ?? []).map((p) => p.name).join(', ')}`);
+  }
+}
+
+async function endGame(ctx, slot, { quiet = false } = {}) {
+  const store = openSlot(ctx.root, slot);
+  const meta = store.meta();
+  if (!meta) throw new UserError(`No game in slot "${slot}".`);
+  if (meta.status === 'ended') return quiet ? undefined : ctx.out(`The game in slot "${slot}" had already ended.`);
+  try {
+    await ctx.client.del(`/v1/sessions/${meta.sessionId}`);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error;
+  }
+  const shared = listSlots(ctx.root).some((s) => s.slot !== slot && s.meta.status === 'active' && s.meta.adventureId === meta.adventureId);
+  if (!shared) await ctx.client.del(`/v1/adventures/${meta.adventureId}`).catch(() => {});
+  store.updateMeta({ status: 'ended', endedAt: new Date().toISOString() });
+  if (!quiet) ctx.out(`Deleted the game in slot "${slot}" from the server and marked the slot ended. Its log stays: log, ledger.`);
+}
+
+export async function verbEnd(ctx, slot) {
+  await endGame(ctx, slot);
+}
+
+export async function verbBrief(ctx, slot, rest) {
+  const { store } = useSlot(ctx, slot, { readOnly: true });
+  const word = (rest[0] ?? '').toLowerCase();
+  if (!['on', 'off'].includes(word)) return ctx.out(`Brief is ${store.meta().brief ? 'on' : 'off'} for slot "${slot}". Set it with: brief on | brief off. Any verb also takes --brief or --full for one call.`);
+  store.updateMeta({ brief: word === 'on' });
+  ctx.out(`Brief output is ${word} by default for slot "${slot}".`);
+}
+
+export async function verbFork(ctx, slot, rest) {
+  const target = rest[0];
+  if (!target || !SLOT_NAME.test(target)) throw new UserError('fork needs a new slot name: fork <slot> <new-slot>');
+  const { store, meta } = useSlot(ctx, slot);
+  const next = openSlot(ctx.root, target);
+  if (next.exists()) throw new UserError(`Slot "${target}" already exists. Pick another name.`);
+  const save = await ctx.client.post(`/v1/sessions/${meta.sessionId}/saves`, { label: `fork to ${target}` });
+  const restored = await ctx.client.post(`/v1/saves/${save.id}/restore`, { name: target });
+  await ctx.client.del(`/v1/saves/${save.id}`).catch(() => {});
+  mkdirSync(next.dir, { recursive: true });
+  for (const name of ['adventure.json', 'log.jsonl', 'refused.jsonl', 'referee-log.jsonl', 'notes.jsonl', 'seen.json', 'last-scene.json']) {
+    if (existsSync(join(store.dir, name))) copyFileSync(join(store.dir, name), join(next.dir, name));
+  }
+  next.saveMeta({ ...meta, slot: target, sessionId: restored.id, forkedFrom: slot, created: new Date().toISOString(), status: 'active' });
+  ctx.out(`Copied slot "${slot}" to "${target}" at this moment, with its log. The dice continue from the same state, so the same commands give the same rolls.`);
+}
+
