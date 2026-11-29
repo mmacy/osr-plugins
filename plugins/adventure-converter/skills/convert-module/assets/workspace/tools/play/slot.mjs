@@ -8,6 +8,7 @@
 //   notes.jsonl        referee notes
 //   seen.json          the text the players have already read, so the log can tell new text from old
 //   last-scene.json    what the last scene printed, so brief mode prints only what changed
+//   map-memory.json    the order the party first saw each area, and the cells it has walked, for a steady map
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -69,10 +70,13 @@ export function openSlot(root, slot) {
     refereeLines: () => readLines(f('referee-log.jsonl')),
     appendRefereeLines(lines, context) {
       const total = store.refereeLines().length;
-      lines.forEach((text, index) => appendFileSync(f('referee-log.jsonl'), JSON.stringify({ i: total + index + 1, text, ...context }) + '\n'));
+      lines.forEach((line, index) => {
+        const entry = typeof line === 'string' ? { text: line } : line;
+        appendFileSync(f('referee-log.jsonl'), JSON.stringify({ i: total + index + 1, ...entry, ...context }) + '\n');
+      });
     },
-    markRefereeRead() {
-      const lines = store.refereeLines().map((l) => ({ ...l, read: true }));
+    markRefereeRead(only = null) {
+      const lines = store.refereeLines().map((l) => (only === null || only.includes(l.i) ? { ...l, read: true } : l));
       writeFileSync(f('referee-log.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length ? '\n' : ''));
     },
     notes: () => readLines(f('notes.jsonl')),
@@ -81,11 +85,24 @@ export function openSlot(root, slot) {
     },
     seen: () => new Set(readJson(f('seen.json'), [])),
     saveSeen: (set) => writeFileSync(f('seen.json'), JSON.stringify([...set])),
+    memory: () => readJson(f('map-memory.json'), { areas: {}, walked: {} }),
+    saveMemory: (memory) => writeFileSync(f('map-memory.json'), JSON.stringify(memory)),
     lastScene: () => readJson(f('last-scene.json'), null),
     saveLastScene: (scene) => writeFileSync(f('last-scene.json'), JSON.stringify(scene)),
     remove: () => rmSync(dir, { recursive: true, force: true }),
   };
   return store;
+}
+
+/** The agent name that slot names start with, from $PLAY_AGENT, or null. */
+export function agentName(env = process.env) {
+  return env.PLAY_AGENT && env.PLAY_AGENT.trim() ? env.PLAY_AGENT.trim() : null;
+}
+
+/** The slots a caller should see: those whose names start with its agent name, or all when none is set. */
+export function ownSlots(root, env = process.env) {
+  const agent = agentName(env);
+  return listSlots(root).filter((s) => !agent || s.slot.startsWith(agent));
 }
 
 /** Every slot under the root, with its metadata. */

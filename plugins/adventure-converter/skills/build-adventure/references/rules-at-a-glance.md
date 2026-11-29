@@ -53,7 +53,7 @@ In the "Explained in" notes, **patterns** is [patterns.md](../../adventure-forma
 
 27. **No command wounds or heals a character, sets a monster's hit points, or sets a stance.** Every instruction to the referee is one the app can carry out, and is listed in `instructions` (lint `referee-instruction`). Explained in: patterns, "What the game can't do by hand".
 28. **Never leave the referee to invent odds.** Roll a chance once when the adventure is built, with `scheduleFromSeed`, or say what to assume. Explained in: patterns, "Roll each visit".
-29. **Where the referee must act at a place, a prompt fires there.** Explained in: patterns, "Referee prompts".
+29. **Where the referee must act at a place, a prompt fires there.** A referee's view shows the notes of the area the party stands in, so a note about a thing in a room goes on a feature of that room's own area, not on a one-cell area inside or beside it. A note that waits for the players to say something ("when the party cuts into the altar") must be readable from the cell where they will say it. Explained in: patterns, "Referee prompts".
 30. **Everything the module doesn't contain is labelled as the conversion's where it is stated, and listed in the account.** Level guidance holds no such list. Explained in: patterns, "Additions and how to list them".
 
 ## Play

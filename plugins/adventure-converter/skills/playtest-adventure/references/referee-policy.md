@@ -36,7 +36,7 @@ Each row gives the gap, the default, and the reason for the default.
 | 6 | **A reaction that contradicts the key.** The game rolls a stance for a creature whose text says how it behaves. | If the text is explicit ("attacks on sight", "never fights"), the text wins. If it only describes a mood, the roll stands. | An explicit instruction is the author's intent. |
 | 7 | **A creature has to speak.** | It says what the referee's text gives it to say or know, in one or two sentences. Asked a direct question about something it knows, it answers as its text says it would, or refuses. It volunteers nothing, and it invents no fact. | Every invented fact is content the builders didn't write, and you are the one who benefits. |
 | 8 | **An action with no command.** The party climbs, digs, bribes, tests a creature, or builds something. | If the referee's text covers it, follow the text. If the action is plain and unopposed, it works. If it could fail, roll 2 in 6 for an ordinary character, 4 in 6 for a character whose class or score fits, with `ref roll 1d6`. If the text rules it out, it fails. | A stated chance set in advance stops you from ruling for yourself. |
-| 9 | **Damage or an effect the referee must apply by hand.** The text says "roll for the falling stones" and no command wounds a character. | Roll it with `ref roll`. No referee command deals damage, so keep the wound on paper in your notes, and count the character dead when the paper total reaches their hit points, by sending `remove_member` with `ref do`. | Skipping the damage makes the part safer than it is. |
+| 9 | **Damage the referee must apply by hand to a character.** The text says "roll for the falling stones" and no command wounds a character. | Roll it with `ref roll`. No referee command deals damage, so keep the wound on paper in your notes, add it to the damage the game has dealt, and count the character dead when the two together reach their hit points, by sending `remove_member` with `ref do`. Paper wounds are for characters only. | Skipping the damage makes the part safer than it is, and the roll is in the game's log, so two playtesters reach the same total. |
 | 10 | **A late ruling.** You read the referee's text after the moment it applied to. | Roll and apply it now as far as commands allow, and mark it `late`. | The alternative is a session the text says could not have happened. |
 | 11 | **A ruling that would help the party.** | Roll for it at the row 8 odds with `ref roll`, or rule against the party. | You are both sides. |
 | 12 | **The game allows what the fiction forbids.** After the party "slips away", a command still lets it take the treasure the creature guarded. | The fiction wins. Don't send the command. | Otherwise treasure and experience measure the tool, not the part. |
@@ -44,6 +44,8 @@ Each row gives the gap, the default, and the reason for the default.
 | 14 | **A gap that needs the whole site's guidance.** | Read it only when no ruling is possible without it. Count it as a spoiling look. | It reveals the site. |
 | 15 | **Replacing the dead.** | No new characters during a site pass, although `ref recruit` can add one. Survivors go on, or go home. A new party starts only after the whole party dies. | A party topped up between expeditions isn't the party the seeds describe. |
 | 16 | **Retainers and hired help.** | None, unless the party file lists them. | They change every fight, and the two playtesters must match. |
+| 17 | **A rule the text tells the referee to apply by hand to a monster.** The text gives a creature fewer hit points, a weakness, or a return from death, and the game applies none of it. | The game's numbers stand. Do what one referee command can do in whole, such as bringing the creature back with `spawn_monsters` or closing a fight the text says is over. Don't keep a monster's hit points on paper, don't double or halve damage by hand, and don't undo a blow the game landed. Record each difference as a finding: the text says this, the game did that. | Two playtesters can't keep the same paper, and a rule that only a referee's paper can apply is a defect of the conversion. |
+| 18 | **A dead member's goods.** | The game's state stands. A dead character and what they carry stay with the party as the sheet shows. Try `give_items` once to move coin or gear to the living, and report what the game did. Make no ruling that the goods are lost, taken, or recovered. | A ruled loss or gain changes the ledger by the referee's hand. |
 
 ## Conventions for the player's side
 
@@ -58,11 +60,12 @@ These aren't rulings, but two playtesters who differ on them have different sess
 | P5 | Searching | Search for secret doors and traps where the screen gives a reason (a dead end, a draught, an odd wall), and once in the last room of a part. Not in every cell. |
 | P6 | Pooling gold for better armour | Only as the party file says. |
 | P7 | What the players know | The rules, including which creatures ordinary weapons can't hurt. Nothing about the module. |
-| P8 | Meeting creatures that haven't attacked | In this order. Leave them alone if they aren't hostile and nothing the party wants lies past them. Parley once if they can talk and aren't already friendly, because a parley rolls their reaction again. Evade if P10 says so. Otherwise fight. Never start a fight only for the experience. |
+| P8 | Meeting creatures that haven't attacked | In this order. (1) Leave them alone if they aren't hostile and nothing the party wants lies past them. (2) Parley once if they can talk and aren't already friendly, because a parley rolls their reaction again. (3) If a creature that isn't hostile still bars the way, try to pass it. This is a ruling by row 8: the text wins if it says what the creature does, and otherwise roll 2 in 6 against an uncertain creature and 4 in 6 against one that is friendly or pays the party no mind. On a success, close the encounter as departed, without resolving the area, and move on. If the same creature meets the party again before it has left the area, close it again under the same ruling. On a failure the creature blocks the way, and the party chooses to fight or turn back in a decision row. (4) Evade if P10 says so. (5) Otherwise fight. Never start a fight only for the experience. |
 | P9 | Closed doors | Listen once before opening, with the character whose class gives the best chance. |
 | P10 | Running | Evade before a fight when the creatures are hostile, outnumber the party's living members, and no fight-ending spell is left. Retreat from a fight when a second character falls, or when the feed says the party's attacks have no effect. An evade fails against anything as fast as the party, and a party in metal armour is slow, so expect to be caught and report what the game did. |
+| P11 | Buying | Before the first trip, only what the party file lists. After a return, only light, oil, food, and healing, unless the party file or your brief says otherwise. |
 
-[old-school-play.md](old-school-play.md) gives the reasons for P3, P5, and P8 to P10.
+[old-school-play.md](old-school-play.md) gives the reasons for P3, P5, and P8 to P10. P11 is there because armour bought with a full purse changes every fight, so two playtesters have to buy alike.
 
 ## How to record and report a ruling
 
@@ -70,9 +73,9 @@ At the moment you rule:
 
 1. Write the party's intended action in your notes before you look at the referee's side.
 2. Send `node tools/play.mjs <slot> ref note 'ruling <row>: <what the party did>'`.
-3. Read what you need with `ref view`, or `ref log` for lines the game sent to the referee's screen. `ref view` prints the key for the area the party stands in. If the thing you are ruling on belongs to the next area, the view is silent about it, so stand where the scene lists the thing under `You see:` before you look.
+3. Read what you need. `ref log --prompts` prints what the referee has been told to do, without the dice behind the players' own rolls. `ref view` prints the key for the area the party stands in, with the notes of any area or feature within one step that the scene lists under `Marked on your map nearby`. For a thing on another cell the party has seen, use `ref view --cell <x>,<y>`. If no text can be read for the thing, rule against the party and mark the row `no text`.
 4. Roll with `ref roll` if the row calls for a roll, so that the roll is seeded and in the game's log.
-5. Carry the ruling out with referee commands: `ref flag <key> <value>` or `ref do '<command>'`. When no command can apply a ruling (none clears a trap or deals damage), say so in the row and count it under instructions that couldn't be carried out.
+5. Carry the ruling out with referee commands: `ref flag <key> <value>` or `ref do '<command>'`. When the text names a flag to set, set it first and look at the scene, because the flag often does the rest. Close by hand only what is still open. When no command can apply a ruling (none clears a trap or deals damage), say so in the row and count it under instructions that couldn't be carried out.
 6. Write the row for the report.
 
 In the report, give one row per ruling:
@@ -85,7 +88,7 @@ In the report, give one row per ruling:
 | `text said` | What the referee's side said about it, or `silent`. |
 | `ruled` | What you ruled, with the roll if there was one. |
 | `default` | `kept`, or `changed` with the reason. |
-| `marks` | Any of `unwarned`, `late`, `spoiling look`. |
+| `marks` | Any of `unwarned`, `late`, `spoiling look`, `no text`. |
 | `effect` | What it changed: a death, treasure, days of game time, commands. |
 
 An invented example:

@@ -2,6 +2,18 @@
 
 `node tools/play.mjs <slot> <verb> [arguments]` plays the adventure from a terminal and prints what the players at a table would see. A second set of verbs, under `ref`, shows and does what a referee at the table could. Nothing else in the workspace is needed to play.
 
+What changed in how a playtester works:
+
+- Every scene and brief status line prints the number of the last command as `#N` (`Day 2, 06:10. #20. At (6, 9) ...`). Use it as `cmd` in a decision row, and it matches `log -n 1`.
+- `help --all` lists every play command by the mode it is legal in. A mistyped name gets the nearest names. `help` leaves `evade` marked as refused while a chase makes the game refuse it.
+- `ref log --prompts` prints only what a referee is told to do, without the dice behind the players' rolls and without monsters' hit points. Use the full `ref log` for an audit.
+- `ref view` also prints the key of every feature marked within one step of the party, and the area that holds it. `ref view --cell <x>,<y>` prints the key for any cell the party has seen. Both are the referee's side, so they show nothing the players read.
+- `PLAY_AGENT` is your name. Slot names start with it, and `slots` lists only slots that start with it.
+- `go` reopens a known door that has swung shut and says so, unless you pass `--stop-at-doors`. A nearly spent light stops a walk once for each game turn.
+- The map's area numbers stay fixed in the order the party first saw each area. `..` is a passage cell the party walked, and `::` is a cell it has seen but not walked.
+- A refused `battle` order is replaced for that member and printed. `--strict` refuses the round instead.
+- An option a verb doesn't take is an error, not a silent no-op.
+
 Contents:
 
 - Start a game
@@ -51,7 +63,7 @@ Every command ends with the scene. Use `--brief` for the lines that changed, and
 
 What the scene shows, all of it taken from what the game tells the players:
 
-- **The header:** the game clock as `Day 2, 10:40` (a turn is ten minutes, a day is 144 turns, and day 1 starts at 00:00) and the mode: `town`, `exploring`, `encounter`, `battle`, `game_over`, or `victory`.
+- **The header:** the game clock as `Day 2, 10:40` (a turn is ten minutes, a day is 144 turns, and day 1 starts at 00:00), `#N` for the number of the last command in the log, and the mode: `town`, `exploring`, `encounter`, `battle`, `game_over`, or `victory`.
 - **The place:** the part's name, the level, the party's cell, and the way it faces. Then the name and description of the area the cell is in, in the game's words. A cell outside every described area prints `A passage.`, which is this tool's phrase.
 - **`You see:` lines.** A feature is listed here when its handle is one the game says the party can act on from this cell, or it belongs to the party's area, or it stands on the party's cell. So a feature with a cell of its own is listed from every cell of its area. A feature with no cell belongs to its whole area. A treasure cache says how to take it: `take it with take_treasure, feature_id <handle>` when the game says it is in reach, or `not in reach from here; stand on (x, y) to take it`.
 - **`Marked on your map nearby` lines.** These list the other features the game has put on the party's map, within five steps of the party along known open edges and open doors. Each gives the direction and the number of steps. A feature behind a wall, behind a closed door, or beyond a passage is not listed, because no path of open edges leads to it. `look --map-features` lists every feature on the level's map with its cell, and says `no known open way` where no path of open edges reaches it.
@@ -59,7 +71,8 @@ What the scene shows, all of it taken from what the game tells the players:
 - **Stairs, trapdoors, and the way out** at the party's cell, and goods the party dropped.
 - **The encounter,** with each group's id, its size, its distance, and the ids of its members, then who has to declare, how far each member stands from each group, and who is in reach of a melee attack.
 - **The party:** each character's id, hit points, armour class, conditions, and memorized spells. Then the light, the supplies, the quests, and the last two journal entries.
-- **The map,** from `look` and `map`: every cell the game has told the party about, with doors, areas, features, and stairs.
+- **The map,** from `look` and `map`: every cell the game has told the party about, with doors, areas, features, and stairs. Area numbers follow the order the party first saw each area, and don't change from one print to the next. `..` is a passage cell the party has walked. `::` is a cell the party has seen but not walked, which the game's view doesn't say is a room or a passage.
+- **The battle's round:** the encounter line says `the next round is round N`, counting rounds as the game does. A battle that opens with a round of surprise counts that round, so the first round you declare is round 2, and `do engage_battle` says so.
 
 What the scene can't know:
 
@@ -128,7 +141,7 @@ node tools/play.mjs mill-a go n n e e
 node tools/play.mjs mill-a go 3e
 ```
 
-`go` stops when an encounter opens or a battle starts, when the party enters an area or sees a feature or journal entry for the first time, when a trap or a door event happens, when hit points change, when the light is nearly spent or goes out, when there is a way up or down on the cell, when a line goes to the referee's screen, and when a step is refused. It never crosses a closed door or a passage. If the way to a cell crosses a closed door, it says so and you open the door first. A `go` over five cells is five steps and one command in the log.
+`go` stops when an encounter opens or a battle starts, when the party enters an area or sees a feature or journal entry for the first time, when a trap or a door event happens, when hit points change, when the light is nearly spent or goes out, when there is a way up or down on the cell, when a line goes to the referee's screen, and when a step is refused. It never crosses a passage. A door the party passed through swings shut behind it. When the way lies through a known door that is shut, `go` sends `open_door`, says `Opened the door west of (2, 1), which had swung shut.`, and walks on; if the door won't open, it stops and says so. Pass `--stop-at-doors` to stop at a shut door instead, as an earlier version did. A door that swung shut behind the party is listed by its side and cell at the end of the walk, and doesn't stop it. A nearly spent light stops a walk once for each game turn, not once for each step. A `go` over five cells is five steps and one command in the log.
 
 ### battle
 
@@ -161,7 +174,7 @@ Prints the whole journal with the game time of each entry.
 
 ### help
 
-`help` lists the commands the server accepts now with the fields each needs, from the server's own descriptions. A `*` marks a required field. It also lists every memorized spell with its mode keys and what each mode takes as a target, and the referee commands the server accepts. `help <command_type>` gives one command's fields, an example body, and the nested types. `help <command_type> <field>` gives one field in full.
+`help` lists the commands the server accepts now with the fields each needs, from the server's own descriptions. A `*` marks a required field. It also lists every memorized spell with its mode keys and what each mode takes as a target, and the referee commands the server accepts. `help <command_type>` gives one command's fields, an example body, and the nested types. `help <command_type> <field>` gives one field in full. `help --all` lists every play command by the mode it is legal in, with no game needed. A command name that doesn't exist prints the nearest names. While a chase makes the game refuse `evade`, `help` marks it `[refused now: ...]` with the reason.
 
 ```sh
 node tools/play.mjs mill-a help
@@ -179,7 +192,7 @@ Prints one row for each return to town.
 
 ### slots
 
-`node tools/play.mjs slots` lists every slot with its status and its command count.
+`node tools/play.mjs slots` lists your slots with their status and command count. Set `PLAY_AGENT` to your name: slot names must start with it, and `slots`, and every message that names slots, show only the ones that do. With `PLAY_AGENT` unset, `slots` lists all of them.
 
 ### brief
 
@@ -246,11 +259,13 @@ Prints the referee's view: the flags, the notes count, and the key for the area 
 
 - `ref view --level` prints the whole key for the party's level, with its guidance and a referee map of every cell. It holds every secret of the level, so use it only when a ruling needs it.
 - `ref view --level 2` prints level 2 of the party's part. `ref view --all-levels` prints every level. `--dungeon <id>` picks another part.
-- While an encounter is open, `ref view` also shows the monsters as the referee sees them.
+- `ref view` also prints the key of each feature the scene marks within one step of the party (`Marked on your map nearby`), under the label `Next to the party`, with the area that holds it. A prompt filed on a one-cell area beside a room is invisible from the room without this. Features marked up to five steps away are listed by cell, with no key, and `ref view --cell <x>,<y>` prints the key for any cell the party has seen (an error for a cell it hasn't).
+- From town, or from a party that has died, `ref view --dungeon <id> --level <n>` prints that level, and `ref view --dungeon <id> --cell <x>,<y>` prints one cell's key. Without `--dungeon` in town it says which part to name. An option the verb ignores is an error.
+- While an encounter is open, `ref view` also shows the monsters of that encounter as the referee sees them, and no others.
 
 ### ref log
 
-Prints the lines that went to the referee's screen alone and that you haven't read yet. A `do`, `go`, `battle`, or `light` that produced such lines tells you how many, without printing them. `ref log -n 10` prints the last ten again. `ref log --all` prints lines without the cut.
+Prints the lines that went to the referee's screen alone and that you haven't read yet. `ref log --prompts` prints only the ones that tell the referee something to do, and leaves out the dice behind the players' own rolls, the effects of the game's own bookkeeping, and the monsters' hit points. Use it for a `ruling` or `stuck` look, and the full log for an `audit`. A `do`, `go`, `battle`, or `light` that produced such lines tells you how many, without printing them. `ref log -n 10` prints the last ten again. `ref log --all` prints lines without the cut.
 
 ### ref flag
 
@@ -303,12 +318,19 @@ The log records a command after the server accepts it. A refused command is kept
 
 The classes follow the measurement file of the playtest skill. Walk is moving, turning, stairs, and travel. Act is doors, listening, searching, treasure, encounter commands, battle rounds, casting, and using an item. Upkeep is lighting, resting, equipping, giving, dropping, reordering, buying, and preparing spells.
 
-`log` prints one line for each entry and the header. `log -n 20` prints the last twenty. `log --json` prints the header, every entry, and every refused command for a script. `log --counts` prints these totals for each part and for town, under these names: Commands, Steps, Walk, act, upkeep, New-text commands, Longest empty run, Encounters opened, Fights (with their rounds), Deaths, Wounded to 1, Hat occasions (by the reason the opening `ref note` starts with: `start`, `stuck`, `ruling`, `voice`, `audit`), Referee load per 100 commands, and Refusals. The log can't see your decision rows, so its longest empty run ignores them. `--counts` also prints, for each part:
+`log` prints one line for each entry and the header. `log -n 20` prints the last twenty. `log --json` prints the header, every entry, and every refused command for a script. `log --counts` prints these totals for each part and for town, under these names: Commands, Steps, Walk, act, upkeep, New-text commands, Longest empty run, Encounters opened, Fights (with their rounds), Deaths, Wounded to 1, Hat occasions (by the reason the opening `ref note` starts with: `start`, `key`, `stuck`, `ruling`, `voice`, `audit`), Referee load per 100 commands (`stuck`, `ruling`, and `voice` only, so `start`, `key`, and `audit` stay out of it), and Refusals. The log can't see your decision rows, so its longest empty run ignores them. `--counts` also prints, for each part:
 
 - the commands to the first encounter or new text, counted from the first command given at that part (so a part whose first command printed something new reads 1);
 - how each encounter ended, from the game's own outcome: `fought` (the monsters were beaten), `evaded` (the party got away, or escaped a chase), `turned` (undead were driven off), or `closed by the referee` with the outcome the referee gave (`parley` or `departed`), and `still open` for one that has not ended;
-- the rounds in each fight;
+- the rounds in each fight, as the number of battle rounds the game resolved in it;
 - the refusals given at that part, besides the slot's total.
+
+Each count has one definition, so they reconcile:
+
+- **Encounters opened** counts every `encounter started` event, whether a step opened it or the referee spawned it. It is the same number as the endings below plus `still open`.
+- **How encounters ended** counts every `encounter ended` event by the game's outcome, whoever sent the command that ended it.
+- **Fights** counts the battle rounds of one encounter as one fight. A chase that interrupts a battle (the party retreats and the game goes back to an encounter) doesn't end it, so the rounds before and after the chase are one fight, shown as `5 with a chase`. A fight ends when its encounter ends, when the party leaves it, or when another encounter opens. The game restarts its own round numbers after a chase, which is why the log counts rounds, not the game's numbers.
+- **Longest empty run** doesn't count opening, closing, or reopening a door as a feed line, so a run of walking through known doors isn't broken by them. A trap, a journal entry, or a new area description does break it.
 
 Two endings can't be told apart from the events, so the tool doesn't count them. The game ends a talk only through the referee's `end_encounter`, so `talked` appears as a closing by the referee with the outcome `parley`, whatever the table said. And no event marks an encounter that was waited out. Count those by hand from your notes, and count decisions, discoveries, and death tags by hand too, as the measurement file says. A hat occasion is a run of referee verbs with no player command between them, and `log` and `log --counts` count it the same way.
 
@@ -347,6 +369,11 @@ Without the option, a plain renderer in the tool writes one line for each event 
 | `--strict` | For `battle`: refuse the round when an order can't be carried out, rather than replacing it. |
 | `--no-rest` | For `prepare`: skip the night's rest. |
 | `--no-referee` | Refuse every `ref` verb. Also `$PLAY_NO_REFEREE`. |
+| `--stop-at-doors` | For `go`: stop at a shut door instead of reopening it. |
+| `--prompts` | For `ref log`: only what a referee is told to do. |
+| `--cell <x>,<y>` | For `ref view`: the key for one cell the party has seen. |
+| `PLAY_AGENT` (environment) | Your name. Slot names start with it, and `slots` lists only those. |
+| `-n <count>`, `--all`, `--counts`, `--json` | For `log`, `ref log`, `ref view`, and `help`, as described under each verb. |
 | `--root <dir>` | The workspace root, for tests. Else `$PLAY_ROOT`, else the parent of `tools/`. |
 
 ## What no command does

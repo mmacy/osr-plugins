@@ -9,6 +9,19 @@ You play one or more parts of an adventure the way players at a table would, and
 
 Everything here was observed at osrlib 2.13.0, bxapi 0.4.0, and bxvtt 0.7.0, as of 2026-11-28. A fact about the game can change in a later version. When the game behaves differently from this file, believe the game and say so in your report.
 
+## Before you start
+
+Read these, in this order, before you create a game with `new`:
+
+1. This file, to the end.
+2. Your brief in `playtest/briefs/`, and `playtest/README.md`.
+3. [references/old-school-play.md](references/old-school-play.md): how the party behaves.
+4. [references/referee-policy.md](references/referee-policy.md): the rulings and conventions you will follow.
+5. [references/measurement.md](references/measurement.md): the decision log you keep from the first move, and what you will count.
+6. `tools/play/README.md`: every verb of the play tool.
+
+Set `PLAY_AGENT` to your agent name in the shell for every command, and start every slot name with that name. The tool then lists only your own slots.
+
 ## What blind means
 
 You come to each part knowing only what its players would know. A playtester who has read the key can't tell a builder whether a clue reached the players.
@@ -16,7 +29,7 @@ You come to each part knowing only what its players would know. A playtester who
 You may open:
 
 - This file and the files in this skill's `references/` directory.
-- The lead's message to you, and the files it names for you in `playtest/`: your brief in `playtest/briefs/`, a party file in `playtest/parties/`, and the policy sheet `playtest/policy.md`.
+- The lead's message to you, `playtest/README.md`, and the files the message names for you in `playtest/`: your brief in `playtest/briefs/`, a party file in `playtest/parties/`, and the policy sheet `playtest/policy.md`.
 - `tools/play/README.md`, which documents every verb of the play tool. Open nothing else under `tools/`.
 - Your own directories: `scratch/<agent>/` and `.build/play/<slot>/` for your own slots.
 - The output of `node tools/play.mjs`.
@@ -42,26 +55,32 @@ The adventure may expect a human referee for the things the game can't judge: wh
 - **The player's hat.** You decide what the party does from the players' screen only: `look`, the feed lines, the journal, the sheet.
 - **The referee's hat.** You use the `ref` verbs only at the moments a referee at a table would act.
 
-Put on the referee's hat for one of five reasons, and record the reason each time with `ref note`:
+Put on the referee's hat for one of six reasons, and open each use with `ref note '<reason>: ...'`:
 
-| Reason | When |
-| --- | --- |
-| `start` | Once, in town, before the first move, to do what the referee does to begin play. |
-| `stuck` | The game can't continue without a referee command. |
-| `ruling` | The party has committed to something the game has no command for, or the game says lines went to the referee's screen and the players have already acted on their own screen. |
-| `voice` | A creature has to speak or answer. |
-| `audit` | An area is finished and you are reading what you missed. This one isn't referee load. |
+| Reason | When | What you read |
+| --- | --- | --- |
+| `start` | Once, in town, before the first move, to do what the referee does to begin play. | `ref view` |
+| `key` | The first time the party enters a described area. A referee at a table has the room's key open, and some of what it says waits on the players' words. | `ref view`, then `ref log --prompts` |
+| `stuck` | The game can't continue without a referee command. | `ref log --prompts`, `ref view` |
+| `ruling` | The party has committed to something the game has no command for, or a command says lines went to the referee's screen and the players have already acted on their own screen. | `ref log --prompts`, `ref view`, or `ref view --cell <x>,<y>` for a thing on another cell the party has seen |
+| `voice` | A creature has to speak or answer. | `ref view` |
+| `audit` | The part is finished for good and you are reading what you missed. | The full `ref log`, `ref view --level`, `ref story` |
+
+`start`, `key`, and `audit` aren't referee load. `stuck`, `ruling`, and `voice` are. An occasion takes one reason: the one that made you put the hat on. If a second arises inside it, name it in the note (`ruling: pays the toll (also voice)`) and list such occasions in your report.
+
+`ref log --prompts` prints only what the referee is told to do. The full `ref log` also prints the dice behind the players' own searches and listens and the monsters' hit points, so keep it for the audit.
 
 Rules that keep the player's decisions clean:
 
-1. Before any `ref` verb, write the party's next intended action in your notes. If the action changes after the look, that is a finding about you, and you report it.
+1. Before any `ref` verb, write the party's next intended action in your notes. Before a `key` look, write everything the party means to do in that room, from the room's text: where it searches, what it touches, which way it goes. After the look the players do that list. Anything they do there that isn't on it is marked "after the look". If an action changes after a look, that is a finding about you, and you report it.
 2. Never use what the referee's side showed to choose the players' next move. If a look told you something the players couldn't know, mark every purchase and plan that follows as "decided after the look" in your notes and in the report.
 3. When the referee's text tells the referee to do something, do it as a fair referee would, including what hurts the party.
 4. When a ruling would help the party, roll for it with `ref roll` or rule against the party. You are both sides, and one mind agreeing with itself isn't a ruling.
 5. Read the site's whole guidance (`ref view --level`) only when a ruling can't be made without it. It tells you the whole site. Count it and say what you still played after it.
-6. Read `ref story` only after you have written your measures and your level for every part you were assigned.
+6. Hold every `audit`, and `ref story`, until you have written your measures and your level for every part you were assigned, and until your last game of a part has ended. An audit of a room the party will walk through again tells the players what is in it.
+7. When the key names a flag to set, set it first and look at the scene. Close by hand only what is still open.
 
-Write the rulings you expect to make before you play. [references/referee-policy.md](references/referee-policy.md) has the sheet and a default for each kind of gap. Read it before your first game.
+[references/referee-policy.md](references/referee-policy.md) has a default for each kind of gap the game leaves to the referee, and the conventions for the players' side.
 
 ## What the players know about the game
 
@@ -71,7 +90,7 @@ Players know the rules. They have never seen the module. These are the facts tha
 - A torch burns 6 turns and a lantern burns one flask of oil in 24. A tinder box catches on 2 in 6, so use the tool's `light` verb, which tries until a light burns and refuses when one already burns. Lighting a second source wastes a torch or a flask. Carry a light outdoors as well, and report it if the game needs one in daylight.
 - Your light stops at walls and shut doors. What lies behind a closed door isn't on your map until the door is open.
 - The party is fatigued after 6 turns without a `rest` of kind `turn`.
-- A new magic-user or elf has nothing memorized. Send `rest` with kind `night` in town, then `prepare_spells`, before the first trip.
+- A new magic-user or elf has nothing memorized. The tool's `prepare` verb rests the party a night and prepares every caster's spells from the party file.
 - A spell that has more than one mode needs its mode key when you cast it. The scene lists each memorized spell with its mode keys under `Spells:`. For sleep against a group the key is `hd_budget`. Sleep has no saving throw.
 - In a battle the front rank is whoever stands farthest forward, and lightly armoured characters move faster. If everyone closes at once, the thief and the magic-user arrive first. The encounter lines print how far each character moves in a round.
 - A sleeping creature dies to one blow of a bladed weapon. A blunt weapon rolls damage.
@@ -90,34 +109,32 @@ The lead assigns you a party file and two seeds: one for the characters and one 
 1. Read the party file your brief names, such as `playtest/parties/standard-level-1.json`. Each character has a class, an alignment, a character seed, purchases, the items to equip, and spells. The order of the list is the marching order. Don't change the file. If your brief names no party file, ask the lead for one before you play.
 2. Check it without starting a game: `node tools/play.mjs <slot> new --party playtest/parties/<file>.json <game seed> --dry-run`. It prints each character's hit points and gold.
 3. If a character is refused, the refusal names the character and the reason. Report it to the lead. Don't pick your own seeds, and don't pass `--auto-seed`.
-4. Create the game with the same command without `--dry-run`. Name the slot `<agent>-<part>-<seed>`, such as `p4-mill-a`. If the tool asks which adventure to play, add `--adventure <slug>.json`. `new` prints the tool's version, the engine's versions, both kinds of seed, the adventure file's hash, and which feed text is in use. Copy that block into your notes for the report's first lines.
+4. Create the game with the same command without `--dry-run`. Name the slot `<agent>-<part>-<seed>`, such as `p4-mill-a`, where `p4` is your `PLAY_AGENT`. If the tool asks which adventure to play, add `--adventure <slug>.json`. `new` prints the tool's version, the engine's versions, both kinds of seed, the adventure file's hash, and which feed text is in use. Copy that block into your notes for the report's first lines.
 5. Run `sheet`. Record each character's hit points, armour class, and purse.
-6. If your brief says to pool gold, move coins with `give_items` and buy with `purchase_equipment` exactly as it lists.
-7. Do the `start` step as the referee, once. Send `ref note 'start: begin play'`, then `ref view`. In town it prints what the adventure offers the table to begin with. Do what those lines say. Don't pass `--all`, which lists rules that hold the secrets of parts you haven't visited. Then take the hat off and read `journal`.
-8. Rest a night and prepare spells for each caster.
+6. Buy nothing the party file doesn't list. If your brief says to pool gold, move coins with `give_items` and buy with `purchase_equipment` exactly as it lists. Convention P11 says what the party may buy after a return.
+7. Do the `start` step as the referee, once. Send `ref note 'start: begin play'`, then `ref view`. In town it prints what the adventure offers the table to begin with. If a line tells the referee to do something, do it. If the lines are only hooks for the players, there is nothing to do, and a quest may start when the party arrives. Don't pass `--all`, which lists rules that hold the secrets of parts you haven't visited. Then take the hat off and read `journal`.
+8. Run `prepare`. Then rest until the town scene shows an arrival hour that suits convention P1. A night's rest and the preparing take most of a day, so this usually means one more `rest`.
 9. Write the party block for your report now: total hit points, the armour class of each front-rank character, and the number of each spell memorized.
 
 ## The site pass
 
 One site pass is one part of the adventure, played in a game of its own, from town and back to town, as many expeditions as the players would make. For one party carried across many parts over weeks of game time, read [references/campaign-pass.md](references/campaign-pass.md) instead.
 
-Read [references/measurement.md](references/measurement.md) before step 1. It defines the decision log you keep while you play, and you can't rebuild that log afterwards.
-
-1. **Learn the tool.** Read `tools/play/README.md`. Run `node tools/play.mjs` with no arguments, then `help` in town, then `help <command_type>` for travel, movement, doors, searching, treasure, rest, casting, and the encounter commands. Use the tool's own verbs for moving (`go`), lighting (`light`), and battle rounds (`battle`), and turn on `brief on` once you know a place. Don't filter the feed, not even with `tail` or `grep` on one command: the line you cut is the one that says why a walk stopped, and a hidden line turns into a false defect report.
-2. **Write the hook line.** Before you leave town, write one line in `scratch/<agent>/notes.md`: what the players think the job is, and what they fear. An empty line is a finding.
+1. **Learn the tool.** Run `node tools/play.mjs --self-test` once, and tell the lead before you play if a test fails. Run `help --all`, which lists every play command by the mode it works in, then `help <command_type>` for travel, movement, doors, searching, treasure, rest, casting, and the encounter commands. Read the encounter commands now, not inside your first encounter. Use the tool's own verbs for moving (`go`), lighting (`light`), and battle rounds (`battle`), and turn on `brief on` once you know a place. Don't filter the feed, not even with `tail` or `grep` on one command: the line you cut is the one that says why a walk stopped, and a hidden line turns into a false defect report.
+2. **Write the hook line.** Before you leave town, write one line in `scratch/<agent>/notes.md`: what the players think the job is, and what they fear. Take it from the journal, the quest list, and the hooks that `ref view` printed in town, which a referee reads to the table. An empty line is a finding. If a quest's text first appears when the party arrives, add its goal to the line then, before the first decision, and mark the addition.
 3. **Travel.** Choose the hour as players would. Send `enter_dungeon` with the part's id from the town scene, then `look`.
-4. **Play each area.** Read every feed line of every step. Use `go <x>,<y>` or `go n n e` over cells you have already seen. It stops at anything new and says why, so one walk often takes several `go` commands. It never crosses a closed door, and a door swings shut behind the party, so expect to open the same door again on the way back. Before each choice between two or more options, run `log -n 1` for the number of the last command and write a row in your decision log.
+4. **Play each area.** Read every feed line of every step. Use `go <x>,<y>` or `go n n e` over cells you have already seen. It stops at anything new and says why. It reopens a known, unlocked door that has swung shut behind the party, and says so. The first time the party enters a described area, do the `key` look before anything else there, with the party's list for the room written first. Before each choice between two or more options, write a row in your decision log, with the `#N` from the last status line.
 5. **Fight one round at a time.** Declare each round with `battle`, such as `battle "attack g1" Ilse="cast sleep hd_budget g1"`. It prints the orders in words, plays one round, and prints every roll and every change in hit points. Read the orders it prints: a character with no order holds. Name a character whose name has a space by the number in its id (`3="attack g1"`). The encounter lines say how many can fight side by side, and `front=` names only those already in reach, so in a narrow place name the two who step up. Decide again after every round. Never run `battle` in a shell loop, and send one `battle` command at a time.
-6. **Wear the hat when a referee would.** Open every use with `ref note '<reason>: <what the party had committed to>'`. The log classes the occasion by the note's first word, and an occasion with no note is counted as unclassed. When a command says lines went to the referee's screen, `ref log` prints them.
-7. **Finish the area.** Write three lines in your notes: the sentence you would quote, what you decided and why, and what you still don't understand. Then you may read `ref view` as an `audit` and add what the key held that never reached the screen. `ref log` prints every unread referee line, and some are prompts about places ahead. If one tells you about a place the party hasn't reached, record a spoiling look.
+6. **Wear the hat when a referee would.** Open every use with `ref note '<reason>: <what the party had committed to>'`. The log classes the occasion by the note's first word, and an occasion with no note is counted as unclassed. When a command says lines went to the referee's screen, `ref log --prompts` prints what the referee is told to do. If the party enters an area and the same command opens an encounter or joins a battle, do the `key` look before the first declaration: the rules for that fight are in the room's key.
+7. **Finish the area.** Write three lines in your notes: the sentence you would quote, what you decided and why, and what you still don't understand. Don't audit it now. If a referee line told you about a place the party hasn't reached, record a spoiling look.
 8. **Leave when the players would.** See the next section.
 9. **Return to town.** Do what the referee's side asks on a return, by your policy sheet. Run `ledger`.
 10. **Go again if the players would.** A party that has unfinished business, coin, and living members goes back. Stop when the part is cleared, looted, fled for good, or the party is dead.
-11. **Measure.** Run `log --counts` and `ledger`, and fill in the counts, the hinge-roll table, and the level from [references/measurement.md](references/measurement.md). Do this before `ref story`.
-12. **Learn what you missed.** Run `ref story --site <part>` and write the "learned afterwards" section. Only now may you use `fork <new-slot>` to try the other branch of a decision or a hinge, because a fork shows you what the party didn't meet.
+11. **Measure.** Run `log --counts` and `ledger`, and fill in the counts, the hinge-roll table, and the level from [references/measurement.md](references/measurement.md). Do this before any audit.
+12. **Learn what you missed.** Open an `audit`: the full `ref log`, `ref view --level`, and `ref story --site <part>`. Write the "learned afterwards" section. Only now may you use `fork <new-slot>` to try the other branch of a decision or a hinge, because a fork shows you what the party didn't meet.
 13. **Write the report.**
 
-A part should take a few dozen to a few hundred commands. Count the cost in decisions, not commands. If a part ends in under 30 commands with nothing left to do, or passes 300 with most of them steps, say so: both are findings.
+A part should take a few dozen to a few hundred commands. A budget in your brief counts player commands at the part, which is the `Commands` line for the part in `log --counts`. Report town commands beside it. Count the cost in decisions, not commands. If a part ends in under 30 commands with nothing left to do, or passes 300 with most of them steps, say so: both are findings. If the budget runs out before the party is done, stop at a return to town and report the session as unfinished.
 
 ## What to record while you play
 
@@ -126,7 +143,7 @@ Keep these in `scratch/<agent>/notes.md`. The tool keeps the command log, so you
 - **The decision log.** One row per choice, written before you act: the command number, the options you saw, the screen text that bore on them, and the option you took. [references/measurement.md](references/measurement.md) gives the exact fields.
 - **Quotes.** The text that made you stop, and the text that confused you, copied exactly.
 - **Each fight.** The round count, damage taken, and any roll that decided it, with the numbers from the feed.
-- **Each hat use.** The reason, what the party had committed to, and what you did. `ref note` records it in the game's own log.
+- **Each hat use.** The reason, what the party had committed to, and what you did. `ref note` records it in the game's own log. Before each `key` look, the list of what the party means to do in the room.
 - **Each ruling.** Its row from your policy sheet, the roll, and whether you kept the default.
 - **Anything that looked wrong.** The exact command and the exact output, at the moment you see it.
 
@@ -136,14 +153,14 @@ Play characters who want to live and get rich, in the way [references/old-school
 
 - The job is done or the place is cleared, and nothing known is left.
 - The casters have no spells left and a fight is likely.
-- A front-rank character is at half hit points or less and nobody can heal.
+- A character who fights in the front rank is at half hit points or less and nobody can heal. Moving the wounded character to the back doesn't change this: the test counts the character, not where they stand.
 - The party can carry no more.
 - The light or the food won't last the way back.
 - A character has died and the party can no longer hold a front rank.
 
 In a fight that is plainly lost, players run. Convention P10 of the policy sheet says when. Send `evade` or a retreat, and report what the game did.
 
-If a character dies, that is data. Play on with the survivors if players would. If the whole party dies, write how and why, then start a new slot with the same party file and the next seed the lead gave you. Raise a tougher party only when the lead's message allows it, in the way it says, and state it beside every result that party produced.
+If a character dies, that is data. Play on with the survivors if players would. If the whole party dies, write how and why, then start a new slot with the same party file and the next seed the lead gave you. The new characters' players are the same people at the same table: they know what the first game's screen showed and nothing from the referee's side. Mark every decision row that rests on the first game's screen, and report the second game apart from the first. It is a second party at one table, not a second sample of the part. Raise a tougher party only when the lead's message allows it, in the way it says, and state it beside every result that party produced.
 
 ## When something looks broken
 
@@ -153,7 +170,7 @@ Check the tool and yourself before you blame the game. Most "defects" from earli
 2. Decide which words you are reading. Feed lines, journal entries, refusals, and the descriptions of areas and features are the game's words. The map, the exits line, the `Marked on your map nearby` lines, and the phrase `A passage.` are the tool's drawing of the game's state. The tool never says a feature is in sight: it lists what the game has put on the party's map. With `--bxvtt` or `$BXVTT_DIR` set, the feed lines are the client's own text. Without it they are the tool's plain rendering of the same events. Say in your report which you had.
 3. If you used any wrapper or filter, send the raw command without it.
 4. Send the command once more. Note whether the result repeats.
-5. Read `ref log` for what the game rolled and what a trigger told the referee. This is a `stuck` or `audit` use of the hat. Count it.
+5. Read `ref log --prompts` for what a trigger told the referee. This is a `stuck` use of the hat. Count it. The dice the game rolled are in the full `ref log`, which waits for the audit unless the defect can't be understood without it.
 6. Name the layer: the module's content, the conversion, the engine, the client's wording, the play tool, or your own error. If you can't tell, name the two it might be and what would settle it.
 7. Work around it as a referee would, with a referee command, and record the command. Don't edit a file to fix it.
 
@@ -167,8 +184,8 @@ The report gives no score out of 10. It gives the counts, the level from the anc
 
 ## References
 
-- [references/measurement.md](references/measurement.md): read before your first game. It defines the decision log, every count, the anchored levels, the hinge-roll table, the control part, and what a lead may conclude from two rounds.
-- [references/old-school-play.md](references/old-school-play.md): read before your first game, for how the party behaves, and again when you sort your findings, for the test that separates a defect from the genre working as designed.
-- [references/referee-policy.md](references/referee-policy.md): read before your first game, and write your sheet from it. Open it again whenever you put on the referee's hat for a `ruling` or a `voice`.
+- [references/measurement.md](references/measurement.md): read before `new`. It defines the decision log, every count, the anchored levels, the hinge-roll table, the control part, and what a lead may conclude from two rounds.
+- [references/old-school-play.md](references/old-school-play.md): read before `new`, for how the party behaves, and again when you sort your findings, for the test that separates a defect from the genre working as designed.
+- [references/referee-policy.md](references/referee-policy.md): read before `new`. Open it again whenever you put on the referee's hat for a `ruling` or a `voice`.
 - [references/report-template.md](references/report-template.md): read when the last part is measured and you are ready to write.
 - [references/campaign-pass.md](references/campaign-pass.md): read instead of "The site pass" when the lead assigns one party carried across many parts.

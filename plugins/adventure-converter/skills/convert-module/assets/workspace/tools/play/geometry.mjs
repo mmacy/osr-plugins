@@ -97,7 +97,7 @@ export function nearbyCells(level, start, maxSteps) {
  * edges and open doors exists, `path` is null and `blockedBy` says whether a closed door or a passage lies on a
  * path that would otherwise exist.
  */
-export function shortestPath(level, from, to) {
+export function shortestPath(level, from, to, { throughDoors = false } = {}) {
   const known = new Set((level?.cells ?? []).map(([x, y]) => cellKey(x, y)));
   const passages = passageSides(level);
   const target = cellKey(to[0], to[1]);
@@ -122,7 +122,7 @@ export function shortestPath(level, from, to) {
     for (let key = target; prev.get(key); key = prev.get(key)[0]) path.unshift(prev.get(key)[1]);
     return path;
   };
-  const path = search(false);
+  const path = search(throughDoors);
   if (path) return { path };
   return { path: null, reason: search(true) ? 'closed-door' : 'no-path' };
 }
@@ -140,7 +140,7 @@ export function offsetWords(from, to) {
 }
 
 /** Draw the party's known map as text, from the player view. */
-export function drawPlayerMap(level, position) {
+export function drawPlayerMap(level, position, { numbering = null, walked = null } = {}) {
   const cells = level.cells ?? [];
   if (cells.length === 0) return '';
   const has = new Set(cells.map(([x, y]) => cellKey(x, y)));
@@ -158,9 +158,11 @@ export function drawPlayerMap(level, position) {
     if (state === 'door-closed') return pad('D');
     return wide ? '--' : '|';
   };
+  // Area numbers follow `numbering` (the order the party first saw each area) when it is given, else the list's order.
+  const numberOf = (area, index) => numbering?.get(area.id) ?? index + 1;
   const areaIndex = new Map();
   (level.areas ?? []).forEach((area, index) => {
-    for (const [x, y] of area.cells) if (!areaIndex.has(cellKey(x, y))) areaIndex.set(cellKey(x, y), index);
+    for (const [x, y] of area.cells) if (!areaIndex.has(cellKey(x, y))) areaIndex.set(cellKey(x, y), numberOf(area, index) - 1);
   });
   const stairs = new Map();
   const mark = { stairs_up: 'up', stairs_down: 'dn', trapdoor: 'td', chute: 'ch' };
@@ -184,16 +186,20 @@ export function drawPlayerMap(level, position) {
       else if (stairs.has(key)) row += stairs.get(key);
       else if (featureCells.has(key)) row += '**';
       else if (areaIndex.has(key)) row += String(areaIndex.get(key) + 1).padStart(2, '0');
+      else if (walked && !walked.has(key)) row += '::';
       else row += '..';
     }
     lines.push(wall);
     if (y <= y1) lines.push(row);
   }
   lines.push(
-    'Map key: @@ the party, numbers are the areas listed below, .. passage, ** a feature, up/dn/td/ch stairs, trapdoor, chute, ' +
+    'Map key: @@ the party, numbers are the areas listed below, .. a passage cell the party has walked, :: a cell the party has seen but not walked (a room or a passage), ** a feature, up/dn/td/ch stairs, trapdoor, chute, ' +
       'D closed door, o open door, ~ a passage that may be barred, ? not yet seen.',
   );
-  (level.areas ?? []).forEach((area, index) => lines.push(`  ${String(index + 1).padStart(2, '0')} ${area.name}`));
+  (level.areas ?? [])
+    .map((area, index) => ({ n: numberOf(area, index), name: area.name }))
+    .sort((a, b) => a.n - b.n)
+    .forEach((a) => lines.push(`  ${String(a.n).padStart(2, '0')} ${a.name}`));
   return lines.join('\n');
 }
 

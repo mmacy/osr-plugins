@@ -1,6 +1,7 @@
 // The referee's side: what a referee at the table could see and do. Every use counts in the log as one
 // referee-hat occasion, with the commands it sent.
-import { drawPlayerMap, formatClock } from './geometry.mjs';
+import { currentLevel, drawPlayerMap, formatClock, offsetWords } from './geometry.mjs';
+import { NEARBY_STEPS, otherFeatures } from './scene.mjs';
 import { cutAtMarker, UserError } from './runtime.mjs';
 import { createCharacter, parseJsonArg, useSlot } from './verbs.mjs';
 
@@ -109,13 +110,47 @@ function levelKey(ctx, dungeon, level, triggers, position) {
   return out;
 }
 
+/** The snapshot's feature for one the player view lists: they match by cell and by the text the players read. */
+function snapshotFeature(level, viewFeature) {
+  const all = [...(level.features ?? []), ...(level.areas ?? []).flatMap((a) => a.features ?? [])];
+  return all.find((f) => f.cell && viewFeature.cell && f.cell[0] === viewFeature.cell[0] && f.cell[1] === viewFeature.cell[1] && (f.description ?? '').trim() === (viewFeature.description ?? '').trim());
+}
+
+const areaAt = (level, x, y) => (level.areas ?? []).find((a) => a.cells.some(([ax, ay]) => ax === x && ay === y));
+
+function parseCell(text) {
+  const m = String(text).match(/^\(?\s*(-?\d+)\s*[, ]\s*(-?\d+)\s*\)?$/);
+  if (!m) throw new UserError(`--cell takes a cell such as --cell 4,6. "${text}" is not one.`);
+  return [Number(m[1]), Number(m[2])];
+}
+
+/** The key for one cell: its area, and the features that stand on it. */
+function cellKey(ctx, level, dungeon, cell, triggers) {
+  const out = [];
+  const area = areaAt(level, cell[0], cell[1]);
+  if (!area) out.push(`(${cell.join(', ')}) is in a passage, outside every keyed area.`);
+  else out.push(...areaKey(ctx, area, triggers, dungeon.id, level.number));
+  for (const f of level.features ?? []) if (f.cell && f.cell[0] === cell[0] && f.cell[1] === cell[1]) out.push(...featureLines(f));
+  for (const t of level.transitions ?? []) if (t.position[0] === cell[0] && t.position[1] === cell[1]) out.push(`Transition ${t.kind} at (${t.position.join(', ')}) leads to ${t.to_dungeon_id} level ${t.to_level_number}${t.requires ? `; gate ${JSON.stringify(t.requires)}` : ''}`);
+  return out;
+}
+
+/** The monsters of the open encounter only: its groups' members, not every monster the game has made. */
+export function openEncounterMonsters(referee) {
+  const ids = new Set((referee.encounter?.groups ?? []).flatMap((g) => g.monster_ids ?? []));
+  return (referee.monsters ?? []).filter((m) => ids.has(m.id));
+}
+
 async function refView(ctx, rt, view, rest) {
   const { store } = rt;
   const adv = store.adventure();
   const referee = await ctx.client.get(`/v1/sessions/${rt.meta.sessionId}/referee-view`);
   const out = [];
   out.push(`Referee's view, ${formatClock(view.clock_rounds)}. Flags: ${JSON.stringify(referee.flags ?? {})}. Triggers fired: ${(referee.fired_triggers ?? []).join(', ') || 'none'}. Open notes: ${store.notes().length} (ref notes).`);
-  if (view.location.kind === 'town') {
+  const inTown = view.location.kind === 'town';
+  const asked = ctx.options.level !== undefined || ctx.options.allLevels || ctx.options.dungeon || ctx.options.cell;
+  const dungeons = adv.dungeons ?? [];
+  if (inTown && !asked) {
     out.push('The party is in town.');
     // The bxvtt referee panel shows the town and the hooks while the party is in town, and nothing else. The first hook is
     // where an adventure tells the referee how to begin. The rules that can start from town are on the Story tab there,
@@ -132,29 +167,62 @@ async function refView(ctx, rt, view, rest) {
     for (const l of out) show(ctx, l);
     return;
   }
-  const { dungeon_id: dungeonId, level_number: levelNumber, position } = view.location;
-  const dungeons = adv.dungeons ?? [];
-  const dungeon = dungeons.find((d) => d.id === (ctx.options.dungeon ?? dungeonId));
-  if (!dungeon) throw new UserError(`No dungeon "${ctx.options.dungeon}". The adventure has: ${dungeons.map((d) => d.id).join(', ')}.`);
+  const here = view.location;
+  const dungeonId = ctx.options.dungeon ?? here.dungeon_id;
+  if (!dungeonId) {
+    throw new UserError(`The party is in town, so say which part: ref view --dungeon <id> --level <n>. The parts: ${dungeons.map((d) => d.id).join(', ')}.`);
+  }
+  const dungeon = dungeons.find((d) => d.id === dungeonId);
+  if (!dungeon) throw new UserError(`No part "${dungeonId}". The parts: ${dungeons.map((d) => d.id).join(', ')}.`);
+  const onThisPart = here.kind === 'dungeon' && here.dungeon_id === dungeon.id;
+  const levelNumber = ctx.options.level !== undefined && ctx.options.level !== true ? Number(ctx.options.level) : onThisPart ? here.level_number : 1;
+  const position = onThisPart ? here.position : null;
   const wantLevel = ctx.options.level;
-  const whole = wantLevel !== undefined || ctx.options.allLevels;
-  if (!whole) {
+  if (ctx.options.cell) {
+    // Any cell the party has seen: the key for its area and what stands on it, without the rest of the level.
+    const cell = parseCell(ctx.options.cell);
+    const seenLevel = (view.explored ?? []).find((e) => e.dungeon_id === dungeon.id && e.level_number === levelNumber);
+    if (!seenLevel || !(seenLevel.cells ?? []).some(([x, y]) => x === cell[0] && y === cell[1])) {
+      throw new UserError(`The party hasn't seen (${cell.join(', ')}) on ${dungeon.name}, level ${levelNumber}, so there is no key to show for it. ref view --level shows the whole level.`);
+    }
     const level = dungeon.levels.find((l) => l.number === levelNumber);
-    const area = level.areas.find((a) => a.cells.some(([x, y]) => x === position[0] && y === position[1]));
+    out.push(`The key for (${cell.join(', ')}) on ${dungeon.name}, level ${levelNumber}:`, ...cellKey(ctx, level, dungeon, cell, adv.triggers ?? []));
+  } else if (wantLevel === undefined && !ctx.options.allLevels) {
+    const level = dungeon.levels.find((l) => l.number === levelNumber);
+    const area = areaAt(level, position[0], position[1]);
     out.push(`The party is at (${position.join(', ')}) on ${dungeon.name}, level ${levelNumber}. The whole level's key is: ref view --level (it holds every secret of the level).`);
     if (!area) out.push('The party is in a passage, outside every keyed area.');
     else out.push(...areaKey(ctx, area, adv.triggers ?? [], dungeon.id, levelNumber));
     for (const f of level.features ?? []) if (f.cell && f.cell[0] === position[0] && f.cell[1] === position[1]) out.push(...featureLines(f));
+    // A prompt filed on a one-cell area or a feature beside the party is invisible from the room. Show the key of each
+    // feature the scene marks within one step, under its own label, and name the ones farther away.
+    const viewLevel = currentLevel(view);
+    const shown = new Set([area?.id].filter(Boolean));
+    const near = otherFeatures(view, viewLevel, position, 1);
+    for (const row of near) {
+      const found = snapshotFeature(level, row.feature);
+      if (!found) continue;
+      out.push(`Next to the party (${offsetWords(position, row.feature.cell)}), a feature on the map:`, ...featureLines(found));
+      const holder = areaAt(level, row.feature.cell[0], row.feature.cell[1]);
+      if (holder && !shown.has(holder.id)) {
+        shown.add(holder.id);
+        out.push(`Next to the party, the area that holds it:`, ...areaKey(ctx, holder, adv.triggers ?? [], dungeon.id, levelNumber));
+      }
+    }
+    const far = otherFeatures(view, viewLevel, position, NEARBY_STEPS).filter((row) => !near.some((n) => n.feature.id === row.feature.id));
+    if (far.length) {
+      out.push(`Marked on the map farther than one step (ref view --cell <x>,<y> shows the key for one of these cells): ${far.map((row) => `(${row.feature.cell.join(', ')}) ${row.text}`).join(' | ')}`);
+    }
   } else {
-    const levels = ctx.options.allLevels ? dungeon.levels : dungeon.levels.filter((l) => l.number === (wantLevel === true ? levelNumber : Number(wantLevel)));
+    const levels = ctx.options.allLevels ? dungeon.levels : dungeon.levels.filter((l) => l.number === levelNumber);
     if (!levels.length) throw new UserError(`${dungeon.name} has no level ${wantLevel}. Its levels: ${dungeon.levels.map((l) => l.number).join(', ')}.`);
-    for (const level of levels) out.push(...levelKey(ctx, dungeon, level, adv.triggers ?? [], dungeon.id === dungeonId && level.number === levelNumber ? position : null));
+    for (const level of levels) out.push(...levelKey(ctx, dungeon, level, adv.triggers ?? [], onThisPart && level.number === here.level_number ? position : null));
   }
   if (referee.encounter) {
-    const ids = new Set((referee.encounter.groups ?? []).flatMap((g) => g.member_ids ?? g.members ?? []));
-    const monsters = (referee.monsters ?? []).filter((m) => ids.size === 0 || ids.has(m.id));
+    // Only the open encounter's own groups, not every monster the game has made.
+    const monsters = openEncounterMonsters(referee);
     out.push('Open encounter, as the referee sees it:');
-    for (const m of monsters.slice(0, 20)) out.push(`  ${m.id}: ${JSON.stringify(Object.fromEntries(Object.entries(m).filter(([k]) => /^(id|template_id|name|hp|current_hp|max_hp|hit_points|conditions|morale|alive)/.test(k))))}`);
+    for (const m of monsters) out.push(`  ${m.id}: ${JSON.stringify(Object.fromEntries(Object.entries(m).filter(([k]) => /^(id|template_id|name|hp|current_hp|max_hp|hit_points|conditions|morale|alive)/.test(k))))}`);
     if (!monsters.length) out.push(`  ${JSON.stringify(referee.encounter).slice(0, 1500)}`);
   }
   for (const l of out) show(ctx, l);
@@ -164,12 +232,15 @@ async function refLog(ctx, rt) {
   const { store } = rt;
   const lines = store.refereeLines();
   const n = ctx.options.n;
-  const wanted = n ? lines.slice(-Number(n)) : lines.filter((l) => !l.read);
+  // --prompts keeps only what a referee is told to do: no dice behind the players' rolls, and no monsters' hit points.
+  const pool = ctx.options.prompts ? lines.filter((l) => l.type === 'trigger_fired') : lines;
+  const wanted = n ? pool.slice(-Number(n)) : pool.filter((l) => !l.read);
   if (!wanted.length) {
-    ctx.out(`Nothing new has gone to the referee's screen since you last read it. ${lines.length} line${lines.length === 1 ? '' : 's'} in all; ref log -n 10 shows the last ten again.`);
+    ctx.out(`Nothing new has gone to the referee's screen since you last read it. ${pool.length} line${pool.length === 1 ? '' : 's'} in all${ctx.options.prompts ? ' that tell the referee something' : ''}; ref log -n 10 shows the last ten again.`);
   }
   for (const l of wanted) show(ctx, `[command ${l.command ?? '?'}] ${l.text}`);
-  store.markRefereeRead();
+  if (!ctx.options.prompts) store.markRefereeRead();
+  else store.markRefereeRead(wanted.map((l) => l.i));
 }
 
 /** Send a referee command, print every line (player and referee), and keep the referee lines. */
@@ -179,17 +250,16 @@ async function refSend(ctx, rt, command, { quietScene = false } = {}) {
     rt.printRefusal(command, sent.outcome, sent.before);
     return sent;
   }
-  const { player, all } = ctx.renderer.both(sent.outcome, { before: sent.before });
+  const { player, referee } = ctx.renderer.both(sent.outcome, { before: sent.before });
   const text = (l) => `${l.text}${l.detail ? ` (${l.detail})` : ''}`;
-  const referee = all.filter((l) => l.visibility === 'referee');
   const players = player.map((l) => `> ${text(l)}`);
   const refs = referee.map((l) => `> [referee only] ${text(l)}`);
   const shownAll = [...players, ...refs];
   if (!shownAll.length) ctx.out('(Accepted. Nothing in the feed.)');
   shownAll.forEach((l) => show(ctx, l));
-  if (referee.length) rt.store.appendRefereeLines(referee.map(text), { clock: sent.outcome.view?.clock_rounds ?? null, command: rt.store.nextNumber(), read: true });
+  if (referee.length) rt.store.appendRefereeLines(referee.map((l) => ({ text: text(l), type: l.type })), { clock: sent.outcome.view?.clock_rounds ?? null, command: rt.store.nextNumber(), read: true });
   rt.printHp(sent.before, sent.outcome.view);
-  if (!quietScene) rt.printScene(sent.outcome.view);
+  if (!quietScene) rt.printScene(sent.outcome.view, { commandNumber: rt.store.nextNumber() });
   return sent;
 }
 

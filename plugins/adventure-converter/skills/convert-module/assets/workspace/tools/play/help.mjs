@@ -50,6 +50,43 @@ export function exampleBody(type, schema) {
   return JSON.stringify(body);
 }
 
+/**
+ * When the game would refuse an evade now, say so and why, from the encounter's own `evade_rejections`. A listed command
+ * can still be refused, and during a chase the party is already fleeing.
+ */
+export function evadeNote(view, say) {
+  const rejections = view.encounter?.evade_rejections ?? {};
+  const entries = Object.entries(rejections);
+  if (!entries.length) return '';
+  const refused = entries.filter(([, list]) => list.length);
+  if (!refused.length) return '';
+  if (refused.length === entries.length) return `  [refused now: ${say(refused[0][1])}${refused[0][1].length ? '' : ''}]`;
+  return `  [refused now for drop ${refused.map(([k]) => k).join(', ')}: ${say(refused[0][1])}]`;
+}
+
+/** The names nearest to a mistyped one: names that contain it or that it contains first, then the closest by edit distance. */
+export function nearestNames(name, names, count = 4) {
+  const t = String(name).toLowerCase();
+  const distance = (a, b) => {
+    const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i += 1) {
+      let prev = row[0];
+      row[0] = i;
+      for (let j = 1; j <= b.length; j += 1) {
+        const keep = row[j];
+        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = keep;
+      }
+    }
+    return row[b.length];
+  };
+  return [...names]
+    .map((n) => ({ n, score: n.includes(t) || t.includes(n) ? -1 : distance(t, n) }))
+    .sort((a, b) => a.score - b.score || a.n.localeCompare(b.n))
+    .slice(0, count)
+    .map((x) => x.n);
+}
+
 export function createHelp(client) {
   const cache = new Map();
   const detail = async (type) => {
@@ -61,7 +98,7 @@ export function createHelp(client) {
     detail,
 
     /** Commands legal now, with their fields. */
-    async legal(sessionId, view) {
+    async legal(sessionId, view, say = (list) => list.map((r) => r.code).join(', ')) {
       const legal = await client.get(`/v1/sessions/${sessionId}/commands`);
       const out = [];
       out.push(`The party is ${view.mode}. Commands legal now (send one with: do '<json>'). A * marks a required field.`);
@@ -69,7 +106,9 @@ export function createHelp(client) {
       for (const c of play) {
         const d = await detail(c.command_type);
         const rows = fieldRows(d.json_schema);
-        out.push(`  ${c.command_type}: ${rows.length ? rows.map((r) => `${r.name}${r.required ? '*' : ''} (${r.type.length > 70 ? r.type.slice(0, 67) + '...' : r.type})`).join(', ') : 'no fields'}`);
+        let line = `  ${c.command_type}: ${rows.length ? rows.map((r) => `${r.name}${r.required ? '*' : ''} (${r.type.length > 70 ? r.type.slice(0, 67) + '...' : r.type})`).join(', ') : 'no fields'}`;
+        if (c.command_type === 'evade') line += evadeNote(view, say);
+        out.push(line);
       }
       const referee = legal.commands.filter((c) => c.kind !== 'play').map((c) => c.command_type);
       if (referee.length) out.push(`Referee commands (only under the referee's hat, with ref do): ${referee.join(', ')}`);
@@ -79,8 +118,26 @@ export function createHelp(client) {
         out.push('Spells the party has memorized, with the mode each takes:', ...spells);
         out.push('  Out of battle, cast_spell takes character_id, spell_id, mode (the mode key), and targets. In battle, a cast order is: battle Bo="cast <spell> [mode] [targets]".');
       }
-      out.push('For one command: help <command_type>. For one field of it: help <command_type> <field>.');
+      out.push('For one command: help <command_type>. For one field of it: help <command_type> <field>. For every command by mode: help --all.');
       return out;
+    },
+
+    /** Every play command, grouped by the mode it is legal in. */
+    async all() {
+      const page = await client.get('/v1/rules/commands?limit=200');
+      const play = page.items.filter((c) => c.kind === 'play');
+      const out = ['Every play command, by the mode it is legal in (help <command_type> gives its fields):'];
+      for (const mode of ['town', 'exploring', 'encounter', 'battle']) {
+        out.push(`  ${mode}: ${play.filter((c) => c.allowed_modes.includes(mode)).map((c) => c.command_type).join(', ')}`);
+      }
+      out.push('A command is legal only in the modes listed; the party\'s mode is the last word of the scene\'s first line.');
+      return out;
+    },
+
+    /** The names of every command, for a mistyped one. */
+    async names() {
+      const page = await client.get('/v1/rules/commands?limit=200');
+      return page.items.map((c) => c.command_type);
     },
 
     /** One command's fields, or one field in full. */

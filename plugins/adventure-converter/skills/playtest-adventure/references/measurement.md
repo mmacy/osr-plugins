@@ -32,7 +32,7 @@ Write a row before you act, every time the party could do two or more different 
 | Field | What goes in it |
 | --- | --- |
 | `id` | D1, D2, and so on. |
-| `cmd` | The number of the last entry in the tool's log when you write the row. `log -n 1` prints it. Write it as `after #22`. The numbers count referee entries too. |
+| `cmd` | The `#N` in the last status line when you write the row, which is the number of the last entry in the tool's log. Write it as `after #22`. The numbers count referee entries too. |
 | `where` | The part, the area's name, and the cell. |
 | `kind` | One of `route`, `engage`, `resource`, `risk`, `deal`, `leave`. |
 | `options` | Each thing the party could do now, in a few words. At least two. |
@@ -55,9 +55,10 @@ At the end of the part, class every row. The class follows from the fields, not 
 
 | Class | Test |
 | --- | --- |
-| Informed decision | `evidence` quotes screen text, and the options would have sent different commands. |
+| Informed decision | `evidence` quotes text from the players' screen, and the options would have sent different commands. In a second game after a whole-party death, the evidence may quote the first game's screen. Mark such a row `earlier game`. |
+| After a look | The option taken rests on something that only the referee's side showed, or the row was written in a room after its `key` look and isn't on the list you wrote before the look. It is not an informed decision. |
 | Blind fork | `evidence` is `none`. Two unmarked passages are a blind fork. |
-| Order only | You later did every option, and the order changed no death, wound, treasure, resource, or fact learned. |
+| Order only | You later did every option, and the order changed no death, wound, treasure, resource, or fact learned, and no later row's `took` rests on a fact the order put first. |
 
 An informed decision **has a consequence** when you can cite a later log line where one of four things differs because of the option taken: a death or a wound, treasure gained or left, a resource that later ran short or lasted, or a fact the players learned from their own screen. If you can only argue that it mattered, write `none seen`.
 
@@ -81,15 +82,15 @@ Printed by `log --counts`:
 | Steps | Cells the party entered. A `go` over five cells is five steps and one command. |
 | Walk, act, upkeep | Each command by its type. Walk: moving, turning, stairs, travel. Act: doors, listening, searching, treasure, encounter commands, battle rounds, casting, using an item. Upkeep: lighting, resting, equipping, giving, dropping, reordering, buying, preparing spells. |
 | New-text commands | Commands whose output printed an area description, a feature line, or a journal entry for the first time in this game. |
-| Longest empty run | The longest run of consecutive commands with no new text, no encounter opening, and no feed line except movement and upkeep, in commands and in steps, with the command numbers it spans. The log can't see your decision rows. If an informed decision falls inside the run, split the run there and report the longer piece. |
+| Longest empty run | The longest run of consecutive commands with no new text, no encounter opening, and no feed line except movement, the opening of a door the party already knew, and upkeep, in commands and in steps, with the command numbers it spans. The log can't see your decision rows. If an informed decision falls inside the run, split the run there and report the longer piece. |
 | Commands to the first encounter or new text | Commands from the first one given at the part to the first that opened an encounter or printed new text. |
 | Encounters opened | The number of encounters that opened at the part. |
 | How encounters ended | Each encounter as fought, evaded, turned, closed by the referee (with the outcome), or still open. The log can't tell an encounter the party talked its way through from one it waited out. |
-| Fights | The number, with the rounds in each. |
+| Fights | The number, with the rounds in each. A fight that a chase interrupts and that then resumes is one fight. |
 | Deaths | Each death, with the character and the command number. |
 | Wounded to 1 | Characters who started a fight above 1 hit point and ended a round at exactly 1. |
-| Hat occasions | An occasion is a run of consecutive `ref` commands with no player command between them. The log classes it by the first word of the `ref note` that opens it: `start`, `stuck`, `ruling`, `voice`, or `audit`. An occasion with no opening note prints as `unclassed`, and you class it by hand and say so. The line also gives the number of referee commands. One ruling can take two occasions, when the party has to move before the key can be read, so report the number of rulings from your rulings table beside it. |
-| Referee load per 100 commands | `stuck` plus `ruling` plus `voice` occasions, per 100 commands. `start` and `audit` are left out. |
+| Hat occasions | An occasion is a run of consecutive `ref` commands with no player command between them. The log classes it by the first word of the `ref note` that opens it: `start`, `key`, `stuck`, `ruling`, `voice`, or `audit`. An occasion with no opening note, or with a word the tool doesn't know, prints as `unclassed`, and you class it by hand from `ref notes` and say so. An occasion with two reasons is counted once, under the first. The line also gives the number of referee commands. One ruling can take two occasions, when the party has to move before the key can be read, so report the number of rulings from your rulings table beside it. |
+| Referee load per 100 commands | `stuck` plus `ruling` plus `voice` occasions, per 100 commands. `start`, `key`, and `audit` are left out, because every part has them whatever it asks of a referee. If the tool's line counts your `key` occasions in the load, work the figure yourself and say so. |
 | Refusals | Commands the game refused at the part. The log keeps them apart from the accepted commands. |
 
 `ledger` prints one row for each return to town: the return's number and command, the game day and hour, the parts visited, `XP each` (with the monster and treasure parts and the number of survivors), `Coins in (gp)`, `Coins spent (gp)`, `Deaths`, `Quests`, `Commands`, and `Referee actions`. Copy the rows. Add from your notes the treasure the party knowingly left behind, which the ledger can't see.
@@ -99,11 +100,11 @@ Counted by you:
 | Count | Definition |
 | --- | --- |
 | Commands to the first choice | The number of player commands at the part before your first informed decision. Count them in `log` up to that row's `cmd`. |
-| Decisions | Informed decisions, blind forks, and order-only rows, as three numbers. Then the informed decisions that have a consequence, and the kinds present among them. |
+| Decisions | Informed decisions, blind forks, order-only rows, and rows after a look, as four numbers. Then the informed decisions that have a consequence, and the kinds present among them. |
 | Discoveries | Facts about the place that the players could not have stated in town and can now support with a quoted line of player-side text. List each with its command number. |
 | Talked or waited out | Of the encounters the log doesn't class as fought, evaded, turned, or closed by the referee: which the party talked through and which it waited out. |
 | One-action fights | Fights in which one character's action in round 1 took half or more of the enemy out of the fight (dead, asleep, turned, or fled). Read it from the `battle` output. |
-| Death tags | Each death tagged `choice` (it followed a decision row, which you cite), `warned` (the screen printed a warning before it, which you quote, and the party went on), or `neither`. |
+| Death tags | Each death tagged `choice`, `warned`, or `neither`. `choice`: it followed a decision row, which you cite, and that row's options or evidence name the danger that killed (the creature, the trap, or the hazard), or the row was written with that encounter open. `warned`: the screen printed a warning of that danger before it, which you quote, and the party went on. `neither`: anything else, including a death to a danger the cited row didn't weigh, such as a wandering creature met during time the party chose to spend. |
 | Finishable from the screen | Yes if the part had no `stuck` occasion. Otherwise no, with the command numbers. |
 | Spoiling looks | Hat occasions before the part ended that showed something the players could not know and that bore on a later decision. |
 | Instructions that couldn't be carried out | Times the referee's text told the referee to do something no referee command can do. |
@@ -119,7 +120,15 @@ A level says what happened at the table. Apply the tests in order, and report th
 | 1 | Walked through | The part was finished or left, and no informed decision has a consequence. What happened would have happened to any party that kept walking. |
 | 2 | Events | At least one informed decision has a consequence, and a level 3 test fails. |
 | 3 | Choices with consequences | All of these. (a) At least two informed decisions have a consequence, and they are of two different kinds. (b) At least one discovery changed a later decision: cite the discovery's command number and the decision id. (c) The longest empty run is no more than a third of the part's commands. |
-| 4 | A session with a shape | Level 3, and all of these. (d) The hook line you wrote in town names a goal, and the log shows the goal met, failed, or given up in a `leave` decision. (e) A peak: one fight or reveal where a hinge roll or an informed `engage` or `risk` decision had a character's life or the part's largest treasure at stake. (f) An ending: the return to town printed a reward, or text that answers what this party did. (g) No death is tagged `neither`. |
+| 4 | A session with a shape | Level 3, and all of these. (d) A goal: the hook line names one, and the log shows it met or given up. Met means the feed printed an objective of that quest as done, or the party did or holds the thing the line names, at a command you cite. Given up means a `leave` row whose options name the goal. (e) A peak: one fight or reveal where a hinge roll or an informed `engage` or `risk` decision had a character's life or the part's largest treasure at stake. (f) An ending the adventure answers: a return to town printed a quest or an objective as completed, or a payment or a gift to the party, or else the ledger shows more experience from treasure than from monsters over the part's returns. (g) No death is tagged `neither`. |
+
+Three rulings on tests (d) and (f), so that two playtesters agree:
+
+- The hook line is the one you wrote in town, as amended on arrival if a quest's text first appeared there.
+- The experience line doesn't pass (f) by itself, because every return prints one whatever the party did.
+- A whole-party death fails (d): the goal was neither met nor given up.
+
+Apply tests (d) to (g) only to a finished session: the party cleared the part, left it for good in a `leave` row, or died. If you stopped because your budget ran out, report the level that tests (a) to (c) give and write `unfinished` beside it. A lead doesn't compare an unfinished level with a finished one.
 
 Report the level as it happened, and then as a range across your hinge-roll table (see the next section).
 
@@ -147,7 +156,7 @@ Then report:
 - **The level range:** the lowest and highest of the level that happened and every `level otherwise`.
 - **The run of luck:** when two or more hinges went the same way, multiply their chances. "0.44 × 0.18, about 1 session in 12" tells a lead how often another party would see this session.
 
-Work the odds from the numbers in the feed, which prints each roll and what it needed.
+Work the odds from the numbers in the feed, which prints each roll and what it needed. When the feed gives a hit's damage and not its die, look a standard creature up in the SRD. For a creature that isn't in the SRD, give the chance to hit and write `damage die not shown`.
 
 - **d20 needing N or more:** (21 - N) × 5%. Needing 17 is 20%.
 - **X in 6:** X × 17%, rounded. Surprise on 1 or 2 is 33%.
@@ -189,6 +198,8 @@ The lead reports each measure as the pair, and the level as a range:
 | Referee load per 100 commands | 2.3 | 2.0 |
 
 If the two levels differ by two or more, the lead reads both decision logs and both hinge tables first, and then assigns a third playtester on seed C.
+
+A second game that one playtester starts after the whole party died is not seed B. Its players know what the first game's screen showed, so it is a second party at one table. Report it apart, and don't put it in the range.
 
 What a seed fixes, as observed at bxapi 0.4.0: a character seed fixes that character's ability scores, hit points, and starting gold. A game seed fixes the dice only while two games send the same commands. Nobody has tested whether a change to the adventure's content shifts the dice a seed gives. A lead who needs that replays one command log twice on one build, and once on the next build, and compares the feeds.
 

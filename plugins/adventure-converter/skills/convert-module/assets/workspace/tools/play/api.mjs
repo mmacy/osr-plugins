@@ -39,7 +39,8 @@ export function describeProblem(error) {
     if (Array.isArray(p.rejections) && p.rejections.length) {
       parts.push(...p.rejections.map((r) => `  ${r.code} ${JSON.stringify(r.params ?? {})}`));
     }
-    if (p.code === 'not_found') parts.push('Next: the game may have ended or been deleted. Run `slots` to see what is left, or start a new game with `new`.');
+    if (p.code === 'not_found' && /\/sessions\//.test(error.path ?? '')) parts.push('Next: the game may have ended or been deleted. Start a new game with `new`, in a slot of your own.');
+    else if (p.code === 'not_found' && /\/rules\/commands\//.test(error.path ?? '')) parts.push('Next: `help --all` lists every command name.');
     return parts.join('\n');
   }
   return `The server refused ${error.method} ${error.path} (${error.status}): ${String(error.problem).slice(0, 400)}`;

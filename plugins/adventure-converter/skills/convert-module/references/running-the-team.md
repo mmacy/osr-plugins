@@ -80,6 +80,7 @@ A playtester's value is that it knows only what a player at the table knows. Pro
 - Give it the hook a player would have: where the party is and what it has heard. Nothing else.
 - Don't tell it what changed since the last round, what earlier playtesters found, or what you hope it finds.
 - Assign the party and the seed. See [rounds.md](rounds.md).
+- If the whole party can die and the playtester will play again, say in the brief what the new characters' players know: what the first game's screen showed, and nothing from the referee's side.
 - It has two hats: it plays the party, and it acts as the referee when the game needs one. The skill tells it how to keep them apart.
 - After its report is saved, you may tell it everything and ask for post mortem notes.
 

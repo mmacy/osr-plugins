@@ -19,7 +19,7 @@ Contents:
 
 ## The template
 
-Copy from here. Replace each line in angle brackets. Repeat the per-part blocks for each part you played.
+Copy from here. Replace each line in angle brackets. Repeat the per-part blocks for each part you played. If you played a part twice because the whole party died, give each game its own row in section 1, its own block in section 2, its own rulings table, and its own fate column in the party table, and label the second "second party, same table".
 
 ```markdown
 # Playtest <round> <agent>: <parts>
@@ -27,12 +27,13 @@ Copy from here. Replace each line in angle brackets. Repeat the per-part blocks 
 Build: <adventure file name and its sha256, as `new` printed them, without the directory>. Tool: <play tool version>, feed text <plain | bxvtt>. Engine: <bxapi and engine versions, as `new` printed them>.
 Party file: <playtest/parties/...>. Character seeds as in the file. Game seeds: <part: seed, part: seed>. Policy sheet: <playtest/policy.md, or your own>, <n> rows changed or new (section 8).
 Slots: <slot names>. None is ended.
+Budget: <player commands at the part> of <the brief's figure>. Town commands: <n>. <Finished, or unfinished and why.>
 
 ## 1. Verdict by evidence
 
 | Part | Level (range over hinges) | Finishable from the screen | Deaths | Run of luck | One sentence of evidence |
 | --- | --- | --- | --- | --- | --- |
-| <part> | <3 (2 to 3)> | <yes or no> | <1 warned> | <about 1 in 3> | <what the level rests on, with decision ids> |
+| <part> | <3 (2 to 3), or 3 unfinished> | <yes or no> | <1 warned> | <about 1 in 3> | <what the level rests on, with decision ids> |
 
 <For each part, the evidence line for the level: each test, passed or failed, with a decision id, a command number, or a ledger row.>
 
@@ -57,7 +58,7 @@ From `log --counts`, under its own names:
 | Fights (with the rounds in each) | |
 | Deaths | |
 | Wounded to 1 | |
-| Hat occasions (start, stuck, ruling, voice, audit, unclassed) and referee commands | |
+| Hat occasions (start, key, stuck, ruling, voice, audit, unclassed) and referee commands | |
 | Referee load per 100 commands | |
 | Refusals | |
 
@@ -66,11 +67,12 @@ Counted by me:
 | Measure | Value |
 | --- | --- |
 | Commands to the first choice | |
-| Decisions (informed, blind forks, order only) | |
+| Decisions (informed, blind forks, order only, after a look) | |
 | Informed decisions with a consequence, and their kinds | |
 | Discoveries | |
 | Talked or waited out | |
 | Rulings made (from the rulings table) | |
+| Occasions with two reasons | |
 | One-action fights | |
 | Death tags | |
 | Finishable from the screen | |
@@ -130,7 +132,7 @@ Rulings as the referee:
 
 Policy rows changed or added: <row, the change, the reason>.
 
-What I did that a reader should know: <an accidental look at a forbidden file, decisions made after a spoiling look, a tougher party and how it was raised, a round resolved without a decision, a helper that hid output, a branch played in a fork, a second game played without being blind>.
+What I did that a reader should know: <an accidental look at a forbidden file, decisions made after a spoiling look, what a second game's players knew from the first, a tougher party and how it was raised, a round resolved without a decision, a convention that overrode what the players wanted, a helper that hid output, refusals that were your own errors, a branch played in a fork>.
 
 ## 9. Impression
 
@@ -161,5 +163,5 @@ Give one entry per cause. When three symptoms share a cause, write the cause onc
 1. Check every count against `log --counts` and `ledger` once more. A count you can't reproduce comes out, with a note.
 2. Check that every level test has its evidence beside it.
 3. Check that every quoted line is exact.
-4. Search the report for anything you learned only under the referee's hat that appears in sections 3 to 5 as if the players knew it. Move it to section 7.
+4. Search the report for anything you learned only under the referee's hat that appears in sections 3 to 5 as if the players knew it. Move it to section 7. A `key` look is the referee's side too.
 5. Reply to the lead with the report's path and, for each part, the level and its range.

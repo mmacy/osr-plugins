@@ -40,14 +40,14 @@ The sheet gives the character's limits and luck. The player supplies the judgeme
 
 The rules cover the core procedures, and the referee rules on what they don't cover. Rulings are for inventive actions. They don't replace the procedures.
 
-- **When you play:** never rule a procedure away to save commands or characters. Rule on an action with no command only when players would really try it, and by your policy sheet.
+- **When you play:** never rule a procedure away to save commands or characters. Rule on an action with no command only when players would really try it, and by your policy sheet. Read each room's key on entry, as a referee does, after you have written what the party means to do there.
 - **When you judge:** the measures are `ruling` and `stuck` occasions, referee load per 100 commands, and instructions that couldn't be carried out. A `stuck` occasion is always a finding. So is an obvious action on which the referee's text is silent. Many `ruling` and `voice` occasions at a part built on talk are the genre in this medium. Report the count to the owner.
 
 ### 3. The referee is impartial
 
 The referee neither arranges deaths nor prevents them. Reaction rolls and random tables keep the referee as surprised as the players.
 
-- **When you play:** follow your policy sheet. Roll in the game's log, apply what hurts the party, and never choose the hour, the weather, or a creature's mood to suit the players.
+- **When you play:** follow your policy sheet. Roll in the game's log, apply what hurts the party, and never choose the hour, the weather, or a creature's mood to suit the players. Let the game's numbers stand for its monsters (row 17).
 - **When you judge:** the measures are your rulings table and any ruling in the hinge-roll table. It is a finding when the referee's text leaves the referee to decide an outcome with no odds, or when the game rolls a mood for a creature whose text says how it acts (row 6). A reaction roll that made a dangerous creature friendly is the genre. List it as a hinge.
 
 ### 4. The story is what happened
@@ -61,7 +61,7 @@ The module supplies a place, its inhabitants, and their tensions. The story is t
 
 Creatures aren't matched to the party's level. Players survive by avoiding, talking, choosing their ground, and running.
 
-- **When you play:** follow conventions P8 to P10. Fight when the creatures attack or stand between the party and what it came for. Otherwise prefer the way that costs no hit points.
+- **When you play:** follow conventions P8 to P10. Fight when the creatures attack or stand between the party and what it came for. Otherwise prefer the way that costs no hit points. A creature that bars the way and does nothing is one to edge past before it is one to fight (P8, step 3).
 - **When you judge:** the measures are the encounters row (fought, talked, evaded, waited out), `engage` decisions, and one-action fights. It is a finding when a fight opens with no round in which to choose, when no command leads away from it, or when a creature the party can't hurt gives no sign of that before the fight. An encounter no first-level party can win is the genre when the screen warned and a way out was open. One spell ending a fight against weak creatures is also the genre. It is counted under one-action fights, beside the party's spells.
 
 ### 6. Treasure is the goal

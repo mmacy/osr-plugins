@@ -191,7 +191,7 @@ export function encounterLines(view) {
   const e = view.encounter;
   if (!e) return [];
   const lines = [];
-  const state = e.in_battle ? `battle, round ${e.battle_round ?? 0}` : 'an encounter, not yet a battle';
+  const state = e.in_battle ? ((e.battle_round ?? 0) === 0 ? 'battle, no round played yet' : `battle, the next round is round ${e.battle_round + 1}`) : 'an encounter, not yet a battle';
   const extras = [
     e.stance ? `stance ${e.stance}` : '',
     e.pursuit_gap_feet != null ? `the party is fleeing, ${e.pursuit_gap_feet} feet ahead of the nearest pursuer` : '',
@@ -254,11 +254,13 @@ export function travelLines(view, adventure) {
 const hpKey = (m) => `${m.current_hp}/${m.max_hp}|${(m.conditions ?? []).join(',')}`;
 
 /** Build the scene as sections. `adventure` is the slot's snapshot, used only for the town's travel list. */
-export function buildScene(view, { adventure, mapFeatures = false, map = false } = {}) {
+export function buildScene(view, { adventure, mapFeatures = false, map = false, memory = null, commandNumber = null } = {}) {
+  const tag = commandNumber == null ? '' : `#${commandNumber}`;
   const scene = {
     mode: view.mode,
-    header: `--- ${formatClock(view.clock_rounds ?? 0)} | ${view.mode} ---`,
+    header: `--- ${formatClock(view.clock_rounds ?? 0)} | ${tag ? `${tag} | ` : ''}${view.mode} ---`,
     clock: formatClock(view.clock_rounds ?? 0),
+    tag,
     town: null,
     location: '',
     areaKey: null,
@@ -330,7 +332,14 @@ export function buildScene(view, { adventure, mapFeatures = false, map = false }
     scene.extraLines.push(`  There ${t.kind.startsWith('stairs') ? 'are' : 'is a'} ${t.kind.replace('_', ' ')} here (use_stairs).`);
   }
   if (view.can_travel_to_town) scene.extraLines.push('  This is the way out: travel_to_town works here.');
-  if (map) scene.mapText = drawPlayerMap(level, position);
+  if (map) {
+    const key = `${dungeonId}:${levelNumber}`;
+    const order = memory?.areas?.[key];
+    scene.mapText = drawPlayerMap(level, position, {
+      numbering: order ? new Map(order.map((id, i) => [id, i + 1])) : null,
+      walked: memory ? new Set(memory.walked?.[key] ?? []) : null,
+    });
+  }
   return scene;
 }
 
@@ -374,13 +383,13 @@ export function renderScene(scene, { brief = false, prev = null, hpLine = true }
   // A new journal entry arrives as a feed line, so brief mode doesn't print it again.
   if (scene.town) {
     if (prev?.mode !== 'town') out.push(scene.town.intro, 'Places you can travel to (enter_dungeon):', ...scene.town.travel);
-    else out.push(`${scene.clock}. In town.`);
+    else out.push(`${scene.clock}.${scene.tag ? ` ${scene.tag}.` : ''} In town.`);
   } else {
     if (!prev || prev.areaKey !== scene.areaKey) out.push(...scene.areaLines);
     if (scene.trapLine && (!prev || prev.areaKey !== scene.areaKey)) out.push(scene.trapLine);
     const known = new Set(prev?.items ?? []);
     out.push(...scene.itemLines.filter((line) => !known.has(line)));
-    out.push(`${scene.clock}. ${scene.compactLocation ?? ''}${scene.areaName ? ` in ${scene.areaName}` : ''}. ${scene.exits}`);
+    out.push(`${scene.clock}.${scene.tag ? ` ${scene.tag}.` : ''} ${scene.compactLocation ?? ''}${scene.areaName ? ` in ${scene.areaName}` : ''}. ${scene.exits}`);
     out.push(...scene.extraLines);
   }
   out.push(...scene.encounter);

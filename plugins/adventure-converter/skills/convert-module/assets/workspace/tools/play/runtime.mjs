@@ -45,7 +45,7 @@ export function findArea(view) {
 }
 
 /** The session's accepted-command bookkeeping that the log needs, from the views before and after. */
-function eventFacts(outcome, before, names) {
+export function eventFacts(outcome, before, names) {
   const after = outcome.view ?? before;
   const events = outcome.events ?? [];
   const playerEvents = events.filter((e) => e.visibility !== 'referee');
@@ -89,6 +89,32 @@ export function createRuntime(ctx, store, meta) {
     meta,
     getView: () => client.get(viewPath),
 
+    /** Remember the cell the party stands on and the order it first saw each area, so the map's numbers stay fixed. */
+    observe(view) {
+      const l = view?.location;
+      if (!l || l.kind !== 'dungeon' || !l.position) return;
+      const key = `${l.dungeon_id}:${l.level_number}`;
+      const memory = store.memory();
+      let changed = false;
+      const walked = (memory.walked[key] ??= []);
+      const cell = `${l.position[0]},${l.position[1]}`;
+      if (!walked.includes(cell)) {
+        walked.push(cell);
+        changed = true;
+      }
+      const order = (memory.areas[key] ??= []);
+      for (const area of currentLevel(view)?.areas ?? []) {
+        if (!order.includes(area.id)) {
+          order.push(area.id);
+          changed = true;
+        }
+      }
+      if (changed) store.saveMemory(memory);
+    },
+
+    /** The number of the last command in the log. */
+    lastNumber: () => store.nextNumber() - 1,
+
     /** The brief setting for this call: the flag, else the slot's default. */
     brief: () => (ctx.options.full ? false : ctx.options.brief ?? store.meta().brief ?? false),
 
@@ -97,6 +123,7 @@ export function createRuntime(ctx, store, meta) {
       const before = await rt.getView();
       renderer.learn(before);
       const outcome = await client.post(`/v1/sessions/${sid}/commands?include=view&visibility=${visibility}`, command);
+      if (outcome.accepted) rt.observe(outcome.view);
       if (!outcome.accepted) {
         store.appendRefused({ kind: as, commandType: command.command_type, command, ...findSite(before), ...findArea(before), rejections: outcome.rejections });
       }
@@ -160,16 +187,29 @@ export function createRuntime(ctx, store, meta) {
      * Print a command's feed and keep the referee-only lines. Returns the player lines.
      * `quietIfEmpty` leaves out the line that says the feed was empty.
      */
-    printFeed({ outcome, before, label = '>' , quietIfEmpty = false }) {
-      const { player, all } = renderer.both(outcome, { before });
+    printFeed({ outcome, before, label = '>', quietIfEmpty = false, command = null }) {
+      const { player, all, referee } = renderer.both(outcome, { before });
       for (const line of player) out(`${label} ${line.text}${line.detail ? ` (${line.detail})` : ''}`);
-      if (!player.length && !quietIfEmpty) out('(Nothing new in the feed.)');
-      const hidden = all.filter((l) => l.visibility === 'referee').map((l) => `${l.text}${l.detail ? ` (${l.detail})` : ''}`);
+      const hidden = referee.map((l) => ({ text: `${l.text}${l.detail ? ` (${l.detail})` : ''}`, type: l.type }));
+      if (!player.length && !quietIfEmpty) {
+        out(
+          hidden.length
+            ? `(Nothing new in the feed for the players. ${hidden.length} line${hidden.length === 1 ? '' : 's'} went to the referee's screen only.)`
+            : '(Nothing new in the feed.)',
+        );
+      }
+      // A battle opened by a free round numbers that round, so the first round the players declare isn't round 1.
+      const rounds = (outcome.events ?? []).filter((e) => e.event_type === 'battle_round').map((e) => e.round);
+      if (command?.command_type === 'engage_battle' && rounds.length) {
+        out(`  (Round ${Math.max(...rounds)} was played when the battle opened, a round of surprise. The first round you declare is round ${Math.max(...rounds) + 1}.)`);
+      }
       if (hidden.length) {
         store.appendRefereeLines(hidden, { clock: outcome.view?.clock_rounds ?? null, command: store.nextNumber() - 1 });
         const cue = (outcome.events ?? []).filter((e) => e.visibility === 'referee' && !REFEREE_NOISE.has(e.event_type)).length;
-        if (cue) out(`  (${cue} new line${cue === 1 ? '' : 's'} on the referee's screen only. Read ${cue === 1 ? 'it' : 'them'} under the referee's hat with: ref log)`);
+        if (cue && player.length) out(`  (${cue} new line${cue === 1 ? '' : 's'} on the referee's screen only. Read ${cue === 1 ? 'it' : 'them'} under the referee's hat with: ref log --prompts)`);
+        else if (cue) out(`  (${cue} of them are things a referee is told, not dice. Read them under the referee's hat with: ref log --prompts)`);
       }
+      void all;
       return { player, hidden };
     },
 
@@ -179,8 +219,9 @@ export function createRuntime(ctx, store, meta) {
     },
 
     /** Print the scene, in full or brief, and remember what was printed. */
-    printScene(view, { map = false, mapFeatures = false, brief = rt.brief(), hpLine = true } = {}) {
-      const scene = buildScene(view, { adventure: adventure(), map, mapFeatures });
+    printScene(view, { map = false, mapFeatures = false, brief = rt.brief(), hpLine = true, commandNumber = rt.lastNumber() } = {}) {
+      rt.observe(view);
+      const scene = buildScene(view, { adventure: adventure(), map, mapFeatures, memory: store.memory(), commandNumber });
       const prev = brief ? store.lastScene() : null;
       const { lines, snapshot } = renderScene(scene, { brief, prev, hpLine });
       for (const l of lines) out(l);

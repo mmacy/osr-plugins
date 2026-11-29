@@ -216,15 +216,26 @@ export function createRenderer({ bxvtt, names: initial } = {}) {
     both(outcome, { before } = {}) {
       if (outcome.view) names = namesFromView(outcome.view, namesFromView(before, names));
       names = withEventNames(names, outcome.events);
-      const base = { kind: 'events', events: outcome.events ?? [], messages: outcome.messages ?? [], view: outcome.view, before };
+      const events = outcome.events ?? [];
+      const messages = outcome.messages ?? [];
+      const base = { kind: 'events', events, messages, view: outcome.view, before };
+      // Each referee-only event is also rendered alone, so its line keeps the event type it came from.
+      const refereeAt = events.map((e, i) => i).filter((i) => events[i].visibility === 'referee');
+      const single = refereeAt.map((i) => ({ kind: 'events', events: [events[i]], messages: [messages[i]], view: outcome.view, before, only: 'all' }));
+      let player;
+      let all;
+      let singles;
       if (bxvtt?.ok) {
-        const [player, all] = runBridge(bxvtt, [{ ...base, only: 'player' }, { ...base, only: 'all' }]);
-        return { player, all };
+        const results = runBridge(bxvtt, [{ ...base, only: 'player' }, { ...base, only: 'all' }, ...single]);
+        [player, all] = results;
+        singles = results.slice(2);
+      } else {
+        player = plainLines(events, messages, names, { only: 'player' });
+        all = plainLines(events, messages, names, { only: 'all' });
+        singles = single.map((j) => plainLines(j.events, j.messages, names, { only: 'all' }));
       }
-      return {
-        player: plainLines(outcome.events, outcome.messages, names, { only: 'player' }),
-        all: plainLines(outcome.events, outcome.messages, names, { only: 'all' }),
-      };
+      const referee = singles.flatMap((lines, k) => lines.map((l) => ({ ...l, type: events[refereeAt[k]].event_type })));
+      return { player, all, referee };
     },
     /** Sentences for the rejections of a refused command. */
     refusal(outcome, view) {

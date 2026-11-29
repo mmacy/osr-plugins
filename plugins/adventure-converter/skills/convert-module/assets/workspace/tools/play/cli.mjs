@@ -20,13 +20,14 @@ Player verbs
   look [--map-features]            the scene, with the map; --brief for what is new only
   map                              the party's map alone
   do '<command json>'              send one play command, print its feed, then the scene
-  go <x>,<y>  |  go n n e          walk over known cells; stops at anything new and says why
+  go <x>,<y>  |  go n n e          walk over known cells; stops at anything new and says why; reopens a known door that swung shut (--stop-at-doors stops there instead)
   battle <orders>                  play one battle round for the party from short orders (run it with no orders for the list)
   light [member] [torch|lantern]   try to light a source until it catches (never when one already burns, without --force)
   prepare                          rest a night, then prepare each caster's spells from the party file; prints the clock
   sheet [member]                   full character sheets, packs, and spell modes
   journal                          the whole journal
   help [command_type [field]]      the commands legal now with their fields; or one command, or one field in full
+  help --all                       every play command by the mode it is legal in
   log [--counts] [--json] [-n N]   the command log; --counts for the totals; refused commands are counted apart
   ledger                           one row for each return to town
   brief on|off                     make brief output the default for this slot
@@ -34,7 +35,8 @@ Player verbs
   end                              delete the game from the server and mark the slot ended
 
 Referee verbs (use them only when a referee would act; each use counts in the log)
-  ref view [--level [n]] [--all-levels] [--dungeon <id>]   the key for the party's area, or a whole level
+  ref view [--level [n]] [--all-levels] [--dungeon <id>]   the key for the party's area and the features next to it, or a whole level
+  ref view --cell <x>,<y>          the key for one cell the party has seen
   ref log [--all] [-n N]           lines that went to the referee's screen only, new ones since you last read
   ref flag <key> <value>           set a flag, as on the Story tab
   ref do '<command json>'          send any referee command
@@ -45,7 +47,7 @@ Referee verbs (use them only when a referee would act; each use counts in the lo
   ref recruit '<party entry json>' add a character to the party
 
 Without a slot
-  slots                            list every slot
+  slots                            list your slots (those that start with $PLAY_AGENT, when it is set)
   --self-test                      run the tool's own tests
 
 Options (any verb)
@@ -55,10 +57,13 @@ Options (any verb)
   --adventure <file>   the adventure to play (else $PLAY_ADVENTURE, else the only .json file at the workspace root)
   --no-referee         refuse every ref verb
 
+Environment
+  PLAY_AGENT           your name: slot names start with it, and slots lists only those
+
 Reference: tools/play/README.md`;
 
-const VALUE_FLAGS = new Set(['url', 'adventure', 'bxvtt', 'root', 'seed', 'party', 'site', 'dungeon', 'n', 'tries']);
-const BOOL_FLAGS = new Set(['brief', 'full', 'dry-run', 'dry', 'replace', 'auto-seed', 'all', 'counts', 'json', 'map', 'map-features', 'all-levels', 'force', 'no-referee', 'string', 'strict', 'no-rest', 'self-test', 'help-tool']);
+const VALUE_FLAGS = new Set(['url', 'adventure', 'bxvtt', 'root', 'seed', 'party', 'site', 'dungeon', 'n', 'tries', 'cell']);
+const BOOL_FLAGS = new Set(['brief', 'full', 'dry-run', 'dry', 'replace', 'auto-seed', 'all', 'counts', 'json', 'map', 'map-features', 'all-levels', 'force', 'no-referee', 'string', 'strict', 'no-rest', 'prompts', 'stop-at-doors', 'self-test', 'help-tool']);
 
 const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
@@ -129,6 +134,37 @@ export function buildContext(options, out = (line) => console.log(line)) {
   return { root, options, out, client, server, bxvtt, renderer: createRenderer({ bxvtt }) };
 }
 
+const GLOBAL_OPTIONS = new Set(['url', 'bxvtt', 'root', 'brief', 'full', 'adventure', 'noReferee', 'selfTest', 'helpTool']);
+
+// The options each verb takes besides the global ones. An option a verb ignores is an error, never a silent no-op.
+const VERB_OPTIONS = {
+  new: ['party', 'seed', 'dryRun', 'dry', 'autoSeed', 'replace'],
+  look: ['mapFeatures', 'map'],
+  go: ['stopAtDoors'],
+  battle: ['dry', 'dryRun', 'strict'],
+  light: ['force', 'tries'],
+  prepare: ['noRest', 'force'],
+  help: ['all'],
+  log: ['counts', 'json', 'n'],
+  'ref view': ['level', 'dungeon', 'allLevels', 'cell', 'all'],
+  'ref log': ['all', 'n', 'prompts'],
+  'ref flag': ['string'],
+  'ref story': ['site', 'all'],
+  'ref recruit': ['seed'],
+};
+
+/** Refuse an option that the verb doesn't take, naming the options it does take. */
+export function checkOptions(options, verb, sub) {
+  const name = verb === 'ref' && sub ? `ref ${sub}` : verb;
+  const allowed = new Set(VERB_OPTIONS[name] ?? []);
+  for (const key of Object.keys(options)) {
+    if (GLOBAL_OPTIONS.has(key) || allowed.has(key)) continue;
+    const flag = key === 'n' ? '-n' : `--${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+    const takes = [...allowed].filter((k) => !['dry'].includes(k)).map((k) => (k === 'n' ? '-n' : `--${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`));
+    throw new UserError(`${flag} has no effect on ${name}, so it is not accepted. ${name} takes ${takes.length ? takes.join(', ') : 'no options of its own'}, and the options every verb takes (--url, --bxvtt, --brief, --full).`);
+  }
+}
+
 const SLOT_VERBS = {
   new: v.verbNew, look: v.verbLook, map: v.verbMap, do: v.verbDo, go: v.verbGo, battle: v.verbBattle, light: v.verbLight,
   prepare: v.verbPrepare, sheet: v.verbSheet, journal: v.verbJournal, help: v.verbHelp, log: v.verbLog, ledger: v.verbLedger, brief: v.verbBrief,
@@ -144,6 +180,10 @@ export async function run(argv, out = (line) => console.log(line)) {
     return selfTest(options);
   }
   const [first, ...more] = positional;
+  if (first === 'help' && !more.length && options.all) {
+    checkOptions(options, 'help');
+    return v.verbHelp(buildContext(options, out), '', []);
+  }
   if (!first || first === '--help' || options.helpTool) return out(USAGE);
   const ctx = buildContext(options, out);
   if (first === 'slots') return v.verbSlots(ctx);
@@ -154,6 +194,7 @@ export async function run(argv, out = (line) => console.log(line)) {
   const [verb, ...rest] = more;
   const handler = SLOT_VERBS[verb];
   if (!handler) throw new UserError(`Unknown verb "${verb}". Run the tool with no arguments for the list of verbs.`);
+  checkOptions(options, verb, rest[0]);
   return handler(ctx, first, rest);
 }
 

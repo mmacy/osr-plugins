@@ -34,6 +34,7 @@ export function tinyAdventure(meta) {
                 '2,1:west': { kind: 'door', door: { kind: 'normal', stuck: false, locked: false, starts_open: false, requires: null } },
                 '3,1:west': { kind: 'open', door: null },
                 '4,1:west': { kind: 'open', door: null },
+                '2,1:north': { kind: 'open', door: null },
               },
               areas: [
                 {
@@ -45,6 +46,18 @@ export function tinyAdventure(meta) {
                   features: [
                     { id: 'chest', kind: 'treasure_cache', description: 'A small iron chest stands in the far corner.', referee_notes: 'Invented: 30 gold pieces.', cell: [4, 1], item_ids: [], magic_item_ids: [], coins: { ...none, gp: 30 }, valuables: [], trap: null },
                     { id: 'sacks', kind: 'custom', description: 'The grain sacks have been slit open and picked over.', referee_notes: '', cell: null, item_ids: [], magic_item_ids: [], coins: none, valuables: [], trap: null },
+                  ],
+                  trap: null,
+                  treasure: null,
+                },
+                {
+                  id: 'nook',
+                  name: 'Nook',
+                  description: 'A one-cell nook off the store room holds a stone altar.',
+                  cells: [[2, 0]],
+                  encounter: null,
+                  features: [
+                    { id: 'altar', kind: 'custom', description: 'A stone altar stands in the nook.', referee_notes: 'Invented prompt: when the party searches the altar, the seam in its side opens.', cell: [2, 0], item_ids: [], magic_item_ids: [], coins: none, valuables: [], trap: null },
                   ],
                   trap: null,
                   treasure: null,

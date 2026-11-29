@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { ApiError, describeProblem } from './api.mjs';
-import { createHelp } from './help.mjs';
-import { currentLevel, drawPlayerMap, formatClock, parseDirection, shortestPath } from './geometry.mjs';
+import { createHelp, nearestNames } from './help.mjs';
+import { clockParts, currentLevel, drawPlayerMap, edgeState, formatClock, parseDirection, shortestPath } from './geometry.mjs';
 import { buildRound, describeDeclarations, OrderError, substituteRefused } from './orders.mjs';
 import { createRuntime, takeNewText, TOOL_VERSION, UserError } from './runtime.mjs';
 import { castersWithNothingMemorized, hpChanges as sceneHpChanges, inTheDark, prepareHint, spellLines, travelLines } from './scene.mjs';
 import { computeCounts, computeLedger, formatCounts, formatLedger, occasionCount } from './stats.mjs';
-import { listSlots, openSlot, SLOT_NAME } from './slot.mjs';
+import { agentName, listSlots, openSlot, ownSlots, SLOT_NAME } from './slot.mjs';
 
 // ---------------------------------------------------------------- shared helpers
 
@@ -18,7 +18,7 @@ export function useSlot(ctx, slot, { readOnly = false } = {}) {
   const store = openSlot(ctx.root, slot);
   const meta = store.meta();
   if (!meta) {
-    const others = listSlots(ctx.root).map((s) => s.slot);
+    const others = ownSlots(ctx.root).map((s) => s.slot);
     throw new UserError(
       `No game in slot "${slot}". Start one with: node tools/play.mjs ${slot} new '<party json>' <seed>` +
         (others.length ? `\nSlots that exist: ${others.join(', ')}.` : ''),
@@ -155,6 +155,8 @@ export async function createCharacter(ctx, spec, seedFallback) {
 
 export async function verbNew(ctx, slot, rest) {
   if (!SLOT_NAME.test(slot)) throw new UserError(`"${slot}" is not a usable slot name. Use letters, digits, dots, dashes, and underscores.`);
+  const agent = agentName();
+  if (agent && !slot.startsWith(agent)) throw new UserError(`$PLAY_AGENT is ${agent}, so a slot name starts with it, for example ${agent}-<part>-<seed>. "${slot}" doesn't.`);
   const store = openSlot(ctx.root, slot);
   if (store.exists() && !ctx.options.replace && !ctx.options.dryRun) {
     throw new UserError(`Slot "${slot}" already has a game (${store.meta().status}). Pick another name, or end it first with: node tools/play.mjs ${slot} end, or pass --replace.`);
@@ -283,7 +285,13 @@ export async function verbDo(ctx, slot, rest) {
 
 // ---------------------------------------------------------------- go
 
-const GO_QUIET = new Set(['party_moved', 'location_entered', 'wandering_check', 'hit_points_reported', 'detection_rolled']);
+// A door swinging shut behind the party is a door event that go lists at the end, so it doesn't stop the walk.
+/** True when a nearly spent light should stop a walk: once for each game turn, not for each step. */
+export function shouldWarnLight(lightLow, warnedTurn, turn) {
+  return Boolean(lightLow) && warnedTurn !== turn;
+}
+
+const GO_QUIET = new Set(['party_moved', 'location_entered', 'wandering_check', 'hit_points_reported', 'detection_rolled', 'door']);
 
 function parseGoTarget(args) {
   const joined = args.join(' ').trim();
@@ -311,7 +319,7 @@ export async function verbGo(ctx, slot, rest) {
   const level = currentLevel(view);
   let directions = target.dirs;
   if (target.cell) {
-    const found = shortestPath(level, view.location.position, target.cell);
+    const found = shortestPath(level, view.location.position, target.cell, { throughDoors: !ctx.options.stopAtDoors });
     if (!found.path) {
       const why = {
         'unknown-cell': `(${target.cell}) is not a cell the party has seen. go only walks over cells on the party's map. Use do with move_party to explore.`,
@@ -328,15 +336,36 @@ export async function verbGo(ctx, slot, rest) {
   const seenNow = store.seen();
   const events = [];
   const keys = new Set();
+  const doorLines = [];
+  const shut = [];
   let steps = 0;
   let last = null;
   let reason = null;
   let before = view;
+  let cur = view;
   for (const direction of directions) {
+    // A door the party passed through swings shut behind it. When the way back is through a known door that is shut,
+    // open it and say so, unless --stop-at-doors asks to stop there.
+    if (!ctx.options.stopAtDoors && edgeState(currentLevel(cur), cur.location.position[0], cur.location.position[1], direction) === 'door-closed') {
+      const open = { command_type: 'open_door', direction };
+      const opened = await rt.send(open);
+      if (!opened.accepted) {
+        if (!last) return rt.printRefusal(open, opened.outcome, opened.before);
+        ctx.out(`Stopped after ${steps} step${steps === 1 ? '' : 's'}: the door ${direction} of (${cur.location.position.join(', ')}) would not open.`);
+        rt.printRefusal(open, opened.outcome, opened.before);
+        reason = 'door';
+        break;
+      }
+      events.push(...(opened.outcome.events ?? []));
+      doorLines.push(`Opened the door ${direction} of (${cur.location.position.join(', ')}), which had swung shut.`);
+      last = opened;
+      before = opened.before;
+      cur = opened.outcome.view;
+    }
     const command = { command_type: 'move_party', direction };
     const sent = await rt.send(command);
     if (!sent.accepted) {
-      if (steps === 0) return rt.printRefusal(command, sent.outcome, sent.before);
+      if (steps === 0 && !last) return rt.printRefusal(command, sent.outcome, sent.before);
       ctx.out(`Stopped after ${steps} step${steps === 1 ? '' : 's'}: the next step was refused.`);
       rt.printRefusal(command, sent.outcome, sent.before);
       reason = 'refused';
@@ -345,7 +374,11 @@ export async function verbGo(ctx, slot, rest) {
     steps += 1;
     before = sent.before;
     last = sent;
+    cur = sent.outcome.view;
     events.push(...(sent.outcome.events ?? []));
+    for (const e of sent.outcome.events ?? []) {
+      if (e.event_type === 'door' && String(e.code).includes('swung_shut')) shut.push({ step: steps, line: `The door ${e.direction} of (${e.x}, ${e.y}) swung shut behind the party.` });
+    }
     const after = sent.outcome.view;
     const scene = rt.sceneFor(after);
     const fresh = scene.textKeys.filter((k) => !seenNow.has(k));
@@ -360,13 +393,16 @@ export async function verbGo(ctx, slot, rest) {
     const onTransition = (level2?.transitions ?? []).some((t) => t.kind !== 'passage' && t.position[0] === here[0] && t.position[1] === here[1]);
     const hpMoved = JSON.stringify((sent.before.party ?? []).map((m) => m.current_hp)) !== JSON.stringify((after.party ?? []).map((m) => m.current_hp));
     const wasDark = inTheDark(sent.before);
+    // One light warning for each game turn, so a torch with a turn left doesn't stop every walk after one step.
+    const turn = clockParts(after.clock_rounds ?? 0).turns;
+    const warnNow = shouldWarnLight(scene.lightLow, store.meta().lightWarnTurn, turn);
     if (after.mode !== 'exploring') reason = `the party is now in ${after.mode} mode`;
     else if (loud.length) reason = `something happened (${[...new Set(loud.map((e) => e.event_type.replace(/_/g, ' ')))].join(', ')})`;
     else if (hidden) reason = 'a line went to the referee\'s screen';
     else if (fresh.length) reason = `something new: ${[...new Set(fresh.map((k) => ({ a: 'an area description', f: 'a feature', j: 'a journal entry' })[k[0]]))].join(', ')}`;
     else if (inTheDark(after) && !wasDark) reason = 'the light went out';
-    else if (scene.lightLow && !rt.lowSeen) {
-      rt.lowSeen = true;
+    else if (warnNow) {
+      store.updateMeta({ lightWarnTurn: turn });
       reason = 'the light is nearly spent';
     } else if (hpMoved) reason = 'hit points changed';
     else if (onTransition && steps < directions.length) reason = 'there is a way up, down, or through here';
@@ -377,6 +413,8 @@ export async function verbGo(ctx, slot, rest) {
   const logged = rt.logPlayer({ command: { command_type: 'move_party', direction: directions[0] }, before: first, outcome: facts, via: 'go', cells: steps, newText: [...keys] });
   store.saveSeen(seenNow);
   rt.printFeed({ outcome: last.outcome, before, quietIfEmpty: true });
+  // The last step's own feed already says a door swung shut, so only the earlier ones are listed here.
+  [...doorLines, ...shut.filter((s) => s.step !== steps || last.outcome.events.every((e) => e.event_type !== 'door')).map((s) => s.line)].forEach((l) => ctx.out(`  ${l}`));
   rt.printHp(first, finalView);
   if (reason) ctx.out(`Stopped after ${steps} of ${directions.length} step${directions.length === 1 ? '' : 's'}: ${reason}.`);
   else ctx.out(`Arrived at (${finalView.location.position[0]}, ${finalView.location.position[1]}) after ${steps} step${steps === 1 ? '' : 's'}.`);
@@ -602,10 +640,20 @@ export async function verbJournal(ctx, slot) {
 
 export async function verbHelp(ctx, slot, rest) {
   const help = createHelp(ctx.client);
-  if (rest[0]) return (await help.command(rest[0], rest[1])).forEach((l) => ctx.out(l));
+  if (ctx.options.all) return (await help.all()).forEach((l) => ctx.out(l));
+  if (rest[0]) {
+    try {
+      return (await help.command(rest[0], rest[1])).forEach((l) => ctx.out(l));
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      const near = nearestNames(rest[0], await help.names());
+      throw new UserError(`No command is named "${rest[0]}". The nearest are: ${near.join(', ')}. \`help --all\` lists every command by mode.`);
+    }
+  }
   const { rt, meta } = useSlot(ctx, slot);
   const view = await rt.getView();
-  (await help.legal(meta.sessionId, view)).forEach((l) => ctx.out(l));
+  ctx.renderer.learn(view);
+  (await help.legal(meta.sessionId, view, (list) => ctx.renderer.refusal({ rejections: list }, view).join(' '))).forEach((l) => ctx.out(l));
 }
 
 // ---------------------------------------------------------------- log, ledger
@@ -646,8 +694,10 @@ export async function verbLedger(ctx, slot) {
 // ---------------------------------------------------------------- slots, end, brief, fork
 
 export async function verbSlots(ctx) {
-  const slots = listSlots(ctx.root);
-  if (!slots.length) return ctx.out('No slots yet. Start one with: node tools/play.mjs <slot> new \'<party json>\' <seed>');
+  const agent = agentName();
+  const slots = ownSlots(ctx.root);
+  if (!slots.length) return ctx.out(agent ? `You have no slots yet (slot names start with ${agent}). Start one with: node tools/play.mjs ${agent}-<part>-<seed> new '<party json>' <seed>` : 'No slots yet. Start one with: node tools/play.mjs <slot> new \'<party json>\' <seed>');
+  if (agent) ctx.out(`Slots that start with ${agent}:`);
   for (const s of slots) {
     const m = s.meta;
     ctx.out(`${s.slot}: ${m.status}${m.brief ? ', brief' : ''}; ${m.adventureName ?? m.adventureFile}; seed ${m.seed}; ${s.commands} commands${s.last ? `; last at ${formatClock(s.last.clock ?? 0)} in ${s.last.siteName ?? s.last.site}` : ''}; party ${(m.party ?? []).map((p) => p.name).join(', ')}`);
@@ -685,6 +735,7 @@ export async function verbBrief(ctx, slot, rest) {
 export async function verbFork(ctx, slot, rest) {
   const target = rest[0];
   if (!target || !SLOT_NAME.test(target)) throw new UserError('fork needs a new slot name: fork <slot> <new-slot>');
+  if (agentName() && !target.startsWith(agentName())) throw new UserError(`$PLAY_AGENT is ${agentName()}, so a slot name starts with it. "${target}" doesn't.`);
   const { store, meta } = useSlot(ctx, slot);
   const next = openSlot(ctx.root, target);
   if (next.exists()) throw new UserError(`Slot "${target}" already exists. Pick another name.`);
@@ -692,7 +743,7 @@ export async function verbFork(ctx, slot, rest) {
   const restored = await ctx.client.post(`/v1/saves/${save.id}/restore`, { name: target });
   await ctx.client.del(`/v1/saves/${save.id}`).catch(() => {});
   mkdirSync(next.dir, { recursive: true });
-  for (const name of ['adventure.json', 'log.jsonl', 'refused.jsonl', 'referee-log.jsonl', 'notes.jsonl', 'seen.json', 'last-scene.json']) {
+  for (const name of ['adventure.json', 'log.jsonl', 'refused.jsonl', 'referee-log.jsonl', 'notes.jsonl', 'seen.json', 'last-scene.json', 'map-memory.json']) {
     if (existsSync(join(store.dir, name))) copyFileSync(join(store.dir, name), join(next.dir, name));
   }
   next.saveMeta({ ...meta, slot: target, sessionId: restored.id, forkedFrom: slot, created: new Date().toISOString(), status: 'active' });

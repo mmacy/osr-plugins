@@ -29,7 +29,7 @@ export function commandKind(type, { inTown = false, referee = false } = {}) {
 /** Event types that a player reads as part of moving or looking after the party's kit, which don't count as substance. */
 export const QUIET_EVENTS = new Set([
   'party_moved', 'light', 'rested', 'wandering_check', 'provisions', 'hit_points_reported', 'items_given', 'items_dropped',
-  'party_reordered', 'spells_memorized', 'item_acquired', 'time_advanced', 'fatigue', 'detection_rolled', 'dice_rolled',
+  'party_reordered', 'spells_memorized', 'item_acquired', 'time_advanced', 'fatigue', 'detection_rolled', 'dice_rolled', 'door',
 ]);
 
 const COIN_CP = { pp: 500, gp: 100, ep: 50, sp: 10, cp: 1 };
@@ -48,7 +48,7 @@ const gp = (cp) => (cp % 100 === 0 ? String(cp / 100) : (cp / 100).toFixed(1));
 /** The reason a referee occasion opened, from the `ref note` that opens it. */
 export function occasionClass(text) {
   const word = String(text ?? '').trim().toLowerCase().match(/^([a-z]+)/)?.[1];
-  return ['start', 'stuck', 'ruling', 'voice', 'audit'].includes(word) ? word : 'unclassed';
+  return ['start', 'key', 'stuck', 'ruling', 'voice', 'audit'].includes(word) ? word : 'unclassed';
 }
 
 /** Group the log into referee occasions: runs of referee entries with no player command between them. */
@@ -87,19 +87,26 @@ function longestEmptyRun(player) {
   return best;
 }
 
-/** Fights: runs of battle rounds that end when the session leaves the battle mode. */
-function fights(player) {
+/**
+ * Fights: the battle rounds of one encounter. A fight is closed when its encounter ends, the party leaves the fight and the
+ * chase, or a new encounter opens. A chase that interrupts a battle (mode `encounter`) doesn't close it, so the rounds
+ * before and after the chase are one fight.
+ */
+function fights(entries) {
   const result = [];
   let open = null;
-  for (const e of player) {
-    if (e.commandType !== 'resolve_battle_round') continue;
-    if (!open) {
-      open = { first: e.n, rounds: 0, startHp: { ...(e.hpBefore ?? {}) }, atOne: new Set() };
-      result.push(open);
+  for (const e of entries) {
+    if (open && e.encounterOpened && e.commandType !== 'resolve_battle_round') open = null;
+    if (e.commandType === 'resolve_battle_round' && e.kind !== 'referee') {
+      if (!open) {
+        open = { first: e.n, rounds: 0, startHp: { ...(e.hpBefore ?? {}) }, atOne: new Set(), chased: false };
+        result.push(open);
+      }
+      open.rounds += 1;
+      for (const [id, hp] of Object.entries(e.hp ?? {})) if (hp === 1 && (open.startHp[id] ?? 0) > 1) open.atOne.add(id);
     }
-    open.rounds += 1;
-    for (const [id, hp] of Object.entries(e.hp ?? {})) if (hp === 1 && (open.startHp[id] ?? 0) > 1) open.atOne.add(id);
-    if (e.modeAfter !== 'battle') open = null;
+    if (open && e.modeAfter === 'encounter') open.chased = true;
+    if (open && ((e.encounterOutcomes ?? []).length || ['exploring', 'game_over', 'victory', 'town'].includes(e.modeAfter))) open = null;
   }
   return result;
 }
@@ -129,7 +136,7 @@ export function computeCounts(entries, refused = []) {
       kinds[e.kind] = (kinds[e.kind] ?? 0) + 1;
       classes[e.class] = (classes[e.class] ?? 0) + 1;
     }
-    const fightList = fights(player);
+    const fightList = fights(inSite);
     const occ = occasions(entries).filter((o) => o.site === site);
     const refereeCommands = occ.reduce((sum, o) => sum + o.commands, 0);
     const occByClass = {};
@@ -140,7 +147,8 @@ export function computeCounts(entries, refused = []) {
       const name = endingName(outcome, e.kind === 'referee');
       endings[name] = (endings[name] ?? 0) + 1;
     }
-    const opened = player.filter((e) => e.encounterOpened).length;
+    // Every encounter that opened counts, the referee's (a spawn) as well as the ones a step opened.
+    const opened = inSite.filter((e) => e.encounterOpened).length;
     const ended = Object.values(endings).reduce((a, b) => a + b, 0);
     const firstAt = player.findIndex((e) => e.encounterOpened || e.newText);
     rows.push({
@@ -155,7 +163,7 @@ export function computeCounts(entries, refused = []) {
       encounters: opened,
       encounterEndings: endings,
       encountersOpenNow: Math.max(0, opened - ended),
-      fights: fightList.map((f) => ({ first: f.first, rounds: f.rounds })),
+      fights: fightList.map((f) => ({ first: f.first, rounds: f.rounds, chased: f.chased })),
       deaths: player.flatMap((e) => (e.deaths ?? []).map((d) => ({ n: e.n, name: d.name }))),
       woundedToOne: fightList.reduce((sum, f) => sum + f.atOne.size, 0),
       hatOccasions: occByClass,
@@ -192,12 +200,12 @@ export function formatCounts(counts) {
     const endings = Object.entries(r.encounterEndings).map(([k, v]) => `${k} ${v}`);
     if (r.encountersOpenNow) endings.push(`still open ${r.encountersOpenNow}`);
     out.push(`  How encounters ended: ${endings.join(', ') || 'none'}`);
-    out.push(`  Fights: ${r.fights.length}` + (r.fights.length ? ` (rounds in each: ${r.fights.map((f) => f.rounds).join(', ')})` : ''));
+    out.push(`  Fights: ${r.fights.length}` + (r.fights.length ? ` (rounds in each: ${r.fights.map((f) => `${f.rounds}${f.chased ? ' with a chase' : ''}`).join(', ')})` : ''));
     out.push(`  Deaths: ${r.deaths.length}` + (r.deaths.length ? ` (${r.deaths.map((d) => `${d.name} at command ${d.n}`).join('; ')})` : ''));
     out.push(`  Wounded to 1: ${r.woundedToOne}`);
     const hats = Object.entries(r.hatOccasions).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
     out.push(`  Hat occasions: ${r.refereeOccasions} (${hats}), with ${r.refereeCommands} referee commands`);
-    out.push(`  Referee load: ${r.refereeLoadPer100 ?? 'n/a'} per 100 commands (stuck, ruling, and voice occasions)`);
+    out.push(`  Referee load: ${r.refereeLoadPer100 ?? 'n/a'} per 100 commands (stuck, ruling, and voice occasions; start, key, and audit are left out)`);
     out.push(`  Refusals: ${r.refusals}`);
   }
   out.push(`All parts: ${plural(counts.occasions, 'hat occasion')}; Refusals: ${counts.refusals} commands the game refused (not in the log)`);

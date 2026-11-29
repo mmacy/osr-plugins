@@ -9,16 +9,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ApiError, createClient, describeProblem } from './api.mjs';
 import { battleView, makeView, tinyAdventure } from './fixtures.mjs';
-import { clockParts, edgeState, formatClock, formatClockAfterTurns, nearbyCells, shortestPath } from './geometry.mjs';
-import { exampleBody, typeText } from './help.mjs';
+import { clockParts, drawPlayerMap, edgeState, formatClock, formatClockAfterTurns, nearbyCells, shortestPath } from './geometry.mjs';
+import { evadeNote, exampleBody, nearestNames, typeText } from './help.mjs';
 import { buildRound, describeDeclarations, OrderError, parseOrder, substituteRefused } from './orders.mjs';
 import { createRenderer, nameIds, namesFromView, plainLines, plainRejection, resolveBxvtt, runBridge } from './feed.mjs';
-import { cutAtMarker } from './runtime.mjs';
+import { createRuntime, cutAtMarker, eventFacts } from './runtime.mjs';
 import { buildScene, castersWithNothingMemorized, NEARBY_STEPS, prepareHint, renderScene } from './scene.mjs';
-import { openSlot } from './slot.mjs';
-import { findAdventureFile } from './verbs.mjs';
+import { agentName, openSlot, ownSlots } from './slot.mjs';
+import { findAdventureFile, shouldWarnLight } from './verbs.mjs';
+import { openEncounterMonsters } from './referee.mjs';
 import { computeCounts, computeLedger, endingName, formatCounts, formatLedger, occasionCount, occasions } from './stats.mjs';
-import { DEFAULT_URL, parseArgs, resolveServerUrl, run, USAGE, workspaceRoot } from './cli.mjs';
+import { checkOptions, DEFAULT_URL, parseArgs, resolveServerUrl, run, USAGE, workspaceRoot } from './cli.mjs';
 
 const results = { ok: 0, failed: 0, skipped: 0 };
 const failures = [];
@@ -348,6 +349,137 @@ async function logicTests() {
     assert.deepEqual(prepareHint(view), []);
   });
 
+  await test('every scene and brief status line prints the number of the last command as #N', () => {
+    const view = makeView({ cells: [[0, 0], [1, 0]], open: ['1,0:west'], position: [0, 0] });
+    const full = renderScene(buildScene(view, { commandNumber: 20 }), {}).lines[0];
+    assert.match(full, /^--- Day 1, 00:00 \| #20 \| exploring ---$/);
+    const brief = renderScene(buildScene(view, { commandNumber: 20 }), { brief: true, prev: null }).lines.join('\n');
+    assert.match(brief, /^Day 1, 00:00\. #20\. At \(0, 0\) facing north/m);
+    const town = makeView({ cells: [[0, 0]], position: [0, 0] });
+    town.location = { kind: 'town' };
+    const townBrief = renderScene(buildScene(town, { commandNumber: 7, adventure: adventureFor() }), { brief: true, prev: { mode: 'town' } }).lines.join('\n');
+    assert.match(townBrief, /Day 1, 00:00\. #7\. In town\./);
+  });
+
+  await test('the map keeps its area numbers in the order the party first saw each area, and marks cells seen but not walked', () => {
+    const areas = [
+      { id: 'b', name: 'Second seen', description: '', cells: [[2, 0]] },
+      { id: 'a', name: 'First seen', description: '', cells: [[0, 0]] },
+    ];
+    const view = makeView({ cells: [[0, 0], [1, 0], [2, 0], [3, 0]], open: ['1,0:west', '2,0:west', '3,0:west'], areas, position: [0, 0] });
+    const level = view.explored[0];
+    const text = drawPlayerMap(level, [1, 0], { numbering: new Map([['a', 1], ['b', 2]]), walked: new Set(['0,0', '1,0', '2,0']) });
+    assert.match(text, /01 First seen/);
+    assert.ok(text.indexOf('01 First seen') < text.indexOf('02 Second seen'), text);
+    assert.match(text, /\|01 @@ 02 ::\|/, 'area 1 first, the party, area 2, then a seen-but-unwalked cell');
+    const walkedPassage = drawPlayerMap({ ...level, areas: [] }, [0, 0], { walked: new Set(['0,0', '1,0']) });
+    assert.match(walkedPassage, /@@ \.\. :: ::/, 'a walked passage cell is .., an unwalked cell is ::');
+    // The same view drawn again with a different list order keeps the numbers.
+    const reordered = drawPlayerMap({ ...level, areas: [...areas].reverse() }, [1, 0], { numbering: new Map([['a', 1], ['b', 2]]), walked: new Set(['0,0', '1,0', '2,0']) });
+    assert.equal(reordered, text);
+  });
+
+  await test('a nearly spent light stops a walk once for each game turn', () => {
+    assert.equal(shouldWarnLight(true, undefined, 5), true);
+    assert.equal(shouldWarnLight(true, 5, 5), false);
+    assert.equal(shouldWarnLight(true, 5, 6), true);
+    assert.equal(shouldWarnLight(false, undefined, 5), false);
+  });
+
+  await test('a door event does not break an empty run, and a trap or a line the players read still does', () => {
+    const names = namesFromView(battleView());
+    const quiet = eventFacts({ events: [{ event_type: 'door', visibility: 'player' }, { event_type: 'party_moved', visibility: 'player' }], view: battleView() }, battleView(), names);
+    assert.equal(quiet.substantive, false);
+    const loud = eventFacts({ events: [{ event_type: 'door', visibility: 'player' }, { event_type: 'trap', visibility: 'player' }], view: battleView() }, battleView(), names);
+    assert.equal(loud.substantive, true);
+  });
+
+  await test('a command that prints nothing says how many lines went to the referee\'s side, and the surprise round is named', () => {
+    const root = mkdtempSync(join(tmpdir(), 'play-feed-'));
+    try {
+      const store = openSlot(root, 'feed');
+      store.create({ slot: 'feed', sessionId: 's', status: 'active' }, JSON.stringify({ payload: { name: 'A' } }));
+      const out = [];
+      const referee = [{ text: 'Reaction roll 7.', detail: '', type: 'reaction_rolled', visibility: 'referee' }, { text: 'Rolled 3 on d6.', detail: '', type: 'dice_rolled', visibility: 'referee' }];
+      const fake = { names: {}, learn() {}, learnAdventure() {}, both: () => ({ player: [], all: [], referee }) };
+      const rt = createRuntime({ client: {}, renderer: fake, out: (l) => out.push(l) }, store, store.meta());
+      rt.printFeed({ outcome: { events: [], view: battleView() }, before: battleView() });
+      assert.equal(out[0], '(Nothing new in the feed for the players. 2 lines went to the referee\'s screen only.)');
+      out.length = 0;
+      fake.both = () => ({ player: [{ text: 'Battle is joined.', detail: '' }], all: [], referee: [] });
+      rt.printFeed({ outcome: { events: [{ event_type: 'battle_round', round: 1, visibility: 'player' }], view: battleView() }, before: battleView(), command: { command_type: 'engage_battle' } });
+      assert.match(out.join('\n'), /Round 1 was played when the battle opened, a round of surprise\. The first round you declare is round 2\./);
+      out.length = 0;
+      fake.both = () => ({ player: [], all: [], referee: [] });
+      rt.printFeed({ outcome: { events: [], view: battleView() }, before: battleView() });
+      assert.equal(out[0], '(Nothing new in the feed.)');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+    const view = battleView();
+    view.encounter.battle_round = 0;
+    assert.match(buildScene(view, {}).encounter[0], /battle, no round played yet/);
+    view.encounter.battle_round = 1;
+    assert.match(buildScene(view, {}).encounter[0], /battle, the next round is round 2/);
+  });
+
+  await test('help does not offer evade when the game would refuse it, and says why', () => {
+    const view = battleView();
+    view.encounter.evade_rejections = { none: [{ code: 'encounter.evade.already_evading', params: {} }], treasure: [{ code: 'encounter.evade.already_evading', params: {} }] };
+    const say = (list) => (list[0].code === 'encounter.evade.already_evading' ? 'The party is already fleeing.' : list[0].code);
+    assert.equal(evadeNote(view, say), '  [refused now: The party is already fleeing.]');
+    view.encounter.evade_rejections = { none: [], food: [{ code: 'encounter.evade.nothing_to_drop', params: {} }] };
+    assert.match(evadeNote(view, say), /refused now for drop food/);
+    view.encounter.evade_rejections = { none: [], food: [] };
+    assert.equal(evadeNote(view, say), '');
+    assert.deepEqual(nearestNames('move', ['move_party', 'open_door', 'remove_coins', 'turn_party']).slice(0, 2), ['move_party', 'remove_coins']);
+    assert.equal(nearestNames('serch', ['search', 'wait', 'rest'])[0], 'search');
+  });
+
+  await test('the open encounter lists only its own monsters', () => {
+    const referee = {
+      encounter: { groups: [{ monster_ids: ['monster-0003'] }] },
+      monsters: [{ id: 'monster-0001' }, { id: 'monster-0002' }, { id: 'monster-0003' }, { id: 'monster-0004' }],
+    };
+    assert.deepEqual(openEncounterMonsters(referee).map((m) => m.id), ['monster-0003']);
+    assert.deepEqual(openEncounterMonsters({ encounter: null, monsters: [{ id: 'x' }] }), []);
+  });
+
+  await test('an option a verb ignores is an error', () => {
+    assert.throws(() => checkOptions({ level: '2' }, 'look'), /--level has no effect on look, so it is not accepted\. look takes --map-features/);
+    assert.throws(() => checkOptions({ strict: true }, 'go'), /--strict has no effect on go/);
+    assert.throws(() => checkOptions({ prompts: true }, 'ref', 'view'), /--prompts has no effect on ref view/);
+    assert.throws(() => checkOptions({ cell: '1,1' }, 'ref', 'log'), /--cell has no effect on ref log/);
+    for (const [options, verb, sub] of [[{ level: true, dungeon: 'x', cell: '1,1', all: true }, 'ref', 'view'], [{ prompts: true, n: '3' }, 'ref', 'log'], [{ stopAtDoors: true, brief: true }, 'go'], [{ all: true }, 'help'], [{ counts: true, n: '2' }, 'log']]) {
+      assert.doesNotThrow(() => checkOptions(options, verb, sub));
+    }
+  });
+
+  await test('slots lists only the caller\'s own, by $PLAY_AGENT, and a slot name must start with it', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'play-agent-'));
+    const saved = process.env.PLAY_AGENT;
+    try {
+      for (const name of ['p4-mill-a', 'p4-mill-b', 'lead-pit']) openSlot(root, name).create({ slot: name, sessionId: name, status: 'active', party: [] }, JSON.stringify({ payload: { name: 'A' } }));
+      process.env.PLAY_AGENT = 'p4';
+      assert.equal(agentName(), 'p4');
+      assert.deepEqual(ownSlots(root).map((s) => s.slot).sort(), ['p4-mill-a', 'p4-mill-b']);
+      const out = [];
+      await run(['slots', '--root', root], (l) => out.push(l));
+      assert.ok(out.join('\n').includes('p4-mill-a') && !out.join('\n').includes('lead-pit'), out.join('\n'));
+      await assert.rejects(run(['lead-new', 'new', '[]', '1', '--root', root], () => {}), /\$PLAY_AGENT is p4, so a slot name starts with it/);
+      await assert.rejects(run(['nope', 'look', '--root', root], () => {}), (e) => /p4-mill-a/.test(e.message) && !/lead-pit/.test(e.message));
+      delete process.env.PLAY_AGENT;
+      assert.equal(ownSlots(root).length, 3);
+    } finally {
+      if (saved === undefined) delete process.env.PLAY_AGENT;
+      else process.env.PLAY_AGENT = saved;
+      rmSync(root, { recursive: true, force: true });
+    }
+    const hint = describeProblem(new ApiError('x', { status: 404, method: 'GET', path: '/v1/rules/commands/move', problem: { code: 'not_found', detail: 'No command has the id move.' } }));
+    assert.ok(!/slots|deleted/.test(hint), hint);
+    assert.match(hint, /help --all/);
+  });
+
   await test('one call builds one round: the round is a single resolve_battle_round command', () => {
     const view = battleView();
     const { declarations } = buildRound(['attack g1'], view);
@@ -408,7 +540,7 @@ async function logicTests() {
     assert.equal(row.steps, 2);
     assert.deepEqual(row.classes, { walk: 2, act: 3, upkeep: 0 });
     assert.equal(row.newTextCommands, 1);
-    assert.deepEqual(row.fights, [{ first: 3, rounds: 2 }]);
+    assert.deepEqual(row.fights, [{ first: 3, rounds: 2, chased: false }]);
     assert.equal(row.woundedToOne, 1);
     assert.equal(row.refereeOccasions, 2);
     assert.deepEqual(row.hatOccasions, { ruling: 1, unclassed: 1 });
@@ -470,7 +602,7 @@ async function logicTests() {
     assert.deepEqual(row.encounterEndings, { fought: 1, evaded: 1, 'closed by the referee (parley)': 1 });
     assert.equal(row.encounters, 4);
     assert.equal(row.encountersOpenNow, 1);
-    assert.deepEqual(row.fights, [{ first: 4, rounds: 2 }]);
+    assert.deepEqual(row.fights, [{ first: 4, rounds: 2, chased: false }]);
     assert.deepEqual(row.toFirstEncounterOrNewText, { commands: 3, number: 3 });
     const text = formatCounts({ rows: [row], refusals: 0, occasions: 1 });
     assert.match(text, /How encounters ended: fought 1, evaded 1, closed by the referee \(parley\) 1, still open 1/);
@@ -506,6 +638,40 @@ async function logicTests() {
       await run([flag], (line) => out.push(line));
       assert.equal(out.join('\n'), USAGE);
     }
+  });
+
+  await test('encounters opened, how they ended, and fights reconcile, and a chase does not split a fight', () => {
+    const e = (n, extra = {}) => entry(n, { class: 'act', commandType: 'wait', cells: 0, ...extra });
+    const round = (n, extra = {}) => e(n, { commandType: 'resolve_battle_round', modeAfter: 'battle', ...extra });
+    const entries = [
+      entry(1, { encounterOpened: true }),
+      e(2, { commandType: 'engage_battle', modeAfter: 'battle' }),
+      round(3), round(4), round(5, { modeAfter: 'encounter' }),
+      e(6, { modeAfter: 'encounter' }),
+      e(7, { commandType: 'engage_battle', modeAfter: 'battle' }),
+      round(8), round(9, { modeAfter: 'exploring', encounterOutcomes: ['victory'] }),
+      entry(10, { encounterOpened: true }),
+      round(11, { modeAfter: 'exploring', encounterOutcomes: ['victory'] }),
+      { ...entry(12, { kind: 'referee', verb: 'ref do', commands: ['spawn_monsters'], encounterOpened: true, cells: 0 }) },
+      { ...entry(13, { kind: 'referee', verb: 'ref do', commands: ['end_encounter'], encounterOutcomes: ['departed'], cells: 0 }) },
+      entry(14, { encounterOpened: true }),
+    ];
+    const row = computeCounts(entries, []).rows[0];
+    assert.equal(row.encounters, 4, 'the referee\'s spawn counts as an encounter opened');
+    assert.deepEqual(row.encounterEndings, { fought: 2, 'closed by the referee (departed)': 1 });
+    assert.equal(row.encountersOpenNow, 1);
+    assert.equal(row.encounters, Object.values(row.encounterEndings).reduce((a, b) => a + b, 0) + row.encountersOpenNow, 'opened = ended + still open');
+    assert.deepEqual(row.fights, [{ first: 3, rounds: 5, chased: true }, { first: 11, rounds: 1, chased: false }]);
+    assert.match(formatCounts({ rows: [row], refusals: 0, occasions: 0 }), /Fights: 2 \(rounds in each: 5 with a chase, 1\)/);
+  });
+
+  await test('the key look is a hat reason of its own and stays out of the referee load', () => {
+    const ref = (n, note) => entry(n, { kind: 'referee', verb: 'ref note', commands: ['record_note'], noteText: note, cells: 0 });
+    const entries = [ref(1, 'key: the chapel, before the party acts'), entry(2), ref(3, 'ruling: the party searches the altar'), entry(4), ref(5, 'Start: begin')];
+    const row = computeCounts(entries, []).rows[0];
+    assert.deepEqual(row.hatOccasions, { key: 1, ruling: 1, start: 1 });
+    assert.equal(row.refereeLoadPer100, 50, 'only the ruling counts: one in two commands');
+    assert.match(formatCounts({ rows: [row], refusals: 0, occasions: 3 }), /Hat occasions: 3 \(key 1, ruling 1, start 1\)/);
   });
 
   await test('a referee line is cut at its "stop reading here" marker, back to the start of its sentence', () => {
@@ -728,6 +894,33 @@ async function onlineTest(options) {
         assert.ok(!/REFUSED/.test(ended), ended);
       }
     });
+    await test('online: the status line number is the last command in the log, and help names the nearest commands', async () => {
+      const here = await play(name, 'look');
+      const n = Number(here.match(/\| #(\d+) \|/)?.[1]);
+      assert.ok(n > 0, here);
+      assert.match(await play(name, 'log', '-n', '1'), new RegExp(`#${n} `));
+      const brief = await play(name, 'look', '--brief');
+      assert.match(brief, new RegExp(`\\. #${n}\\. At \\(`));
+      const all = await play('x', 'help', '--all');
+      assert.match(all, /town: .*enter_dungeon/);
+      assert.match(all, /battle: resolve_battle_round/);
+      await assert.rejects(play(name, 'help', 'move'), (e) => /No command is named "move"\. The nearest are: move_party/.test(e.message) && !/slots|deleted/.test(e.message));
+    });
+    await test('online: ref view shows the key of the one-cell area beside the room, --cell shows it from anywhere, and --prompts leaves out the dice', async () => {
+      const view = await play(name, 'ref', 'view');
+      assert.match(view, /Next to the party \(1 north\), a feature on the map:/);
+      assert.match(view, /Invented prompt: when the party searches the altar/);
+      assert.match(view, /AREA nook/);
+      const cell = await play(name, 'ref', 'view', '--cell', '2,0');
+      assert.match(cell, /The key for \(2, 0\) on The Old Cellar, level 1:/);
+      assert.match(cell, /Invented prompt/);
+      await assert.rejects(play(name, 'ref', 'view', '--cell', '9,9'), /hasn't seen \(9, 9\)/);
+      await assert.rejects(play(name, 'look', '--level', '1'), /--level has no effect on look/);
+      const prompts = await play(name, 'ref', 'log', '--prompts', '-n', '10');
+      assert.match(prompts, /Describe the smell of damp grain/);
+      assert.ok(!/effect|Rolled|rolls/i.test(prompts), prompts);
+      assert.match(await play(name, 'ref', 'log', '-n', '40'), /effect/i);
+    });
     await test('online: the room features are here from every cell of the area, and the chest handle shows when reachable', async () => {
       const text = await play(name, 'look');
       if (/game_over/.test(text)) return;
@@ -746,17 +939,25 @@ async function onlineTest(options) {
       assert.ok(handle, here);
       const took = await play(name, 'do', JSON.stringify({ command_type: 'take_treasure', feature_id: handle }));
       assert.ok(!/REFUSED/.test(took), took);
-      await assert.rejects(play(name, 'go', '0,1'), /crosses a closed door/);
-      let out = await play(name, 'go', '2,1');
-      for (let i = 0; i < 3 && !/Arrived at \(2, 1\)/.test(out); i += 1) out = await play(name, 'go', '2,1');
-      await play(name, 'do', '{"command_type":"open_door","direction":"west"}', '--brief');
-      out = await play(name, 'go', '0,1');
-      for (let i = 0; i < 4 && !/Arrived at \(0, 1\)/.test(out); i += 1) out = await play(name, 'go', '0,1');
+      await assert.rejects(play(name, 'go', '0,1', '--stop-at-doors'), /crosses a closed door/);
+      let all = '';
+      let out = '';
+      for (let i = 0; i < 5 && !/Arrived at \(0, 1\)|already at \(0, 1\)/.test(out); i += 1) {
+        out = await play(name, 'go', '0,1');
+        all += `${out}\n`;
+      }
+      assert.match(all, /Opened the door west of \(2, 1\), which had swung shut\./);
       assert.match(out, /Arrived at \(0, 1\)|already at \(0, 1\)/);
       const back = await play(name, 'do', '{"command_type":"travel_to_town"}');
       assert.match(back, /\| town ---/);
       const ledger = await play(name, 'ledger');
       assert.match(ledger, /#1 \(command \d+\) \| 1 \d\d:\d\d \| The Old Cellar \|/);
+    });
+    await test('online: from town, ref view takes a part and a level, and says which part when none is given', async () => {
+      const level = await play(name, 'ref', 'view', '--dungeon', 'cellar', '--level', '1');
+      assert.match(level, /LEVEL 1 of The Old Cellar/);
+      await assert.rejects(play(name, 'ref', 'view', '--level'), /say which part: ref view --dungeon <id> --level <n>/);
+      await assert.rejects(play(name, 'ref', 'view', '--dungeon', 'cellar', '--cell', '9,9'), /hasn't seen \(9, 9\)/);
     });
     await test('online: the log tags commands with the part and area, counts refusals apart, and --counts and --json work', async () => {
       const log = await play(name, 'log');
