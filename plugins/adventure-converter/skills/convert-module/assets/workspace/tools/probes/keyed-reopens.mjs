@@ -27,6 +27,8 @@ export default {
     const inside = await game.move('east');
     const reopened = inside.mode === 'encounter' && has(inside, 'encounter.started');
     const crossedIn = has(inside, 'exploration.location.entered');
+    // Without a reopened encounter there is nothing to end, so report the change and stop here.
+    if (!reopened) return { holds: false, saw: `a step inside the area did not reopen the encounter, and left the party ${inside.mode}` };
     await game.must({ command_type: 'end_encounter', outcome: 'parley', resolve_area: true });
     const after = await game.move('west');
     return {
