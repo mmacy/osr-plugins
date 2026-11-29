@@ -339,10 +339,52 @@ export function describeDeclarations(declarations, view) {
     if (d.item_id) parts.push(d.item_id);
     if (d.spell_id) parts.push(`${d.spell_id}${d.spell_mode ? ` (mode ${d.spell_mode})` : ''}${d.reversed ? ' reversed' : ''}`);
     if (d.move && d.action !== 'move' && d.move !== 'close') parts.push(`move ${d.move}`);
-    if (d.target_group_id) parts.push(`at ${groupText(d.target_group_id)}`);
+    if (d.target_group_id) parts.push(`${verb === 'advance' ? 'toward' : 'at'} ${groupText(d.target_group_id)}`);
     if (d.targets?.length) parts.push(`targets ${d.targets.join(', ')}`);
     if (d.replacement_id) parts.push(`swapping with ${names.get(d.replacement_id) ?? d.replacement_id}`);
     if (d.back_stab) parts.push('as a back-stab');
     return `  ${who}: ${parts.join(' ')}`;
   });
+}
+
+const REACH_CODES = ['out_of_reach', 'too_far'];
+
+/**
+ * Check each order with the server's preview and replace the ones that can't be carried out, so one member's order
+ * never sinks the round. An attack refused for distance becomes an advance on the same group. Every other refused
+ * order becomes a hold. An advance that is refused too becomes a hold. Each substitution is returned as a line, and
+ * the set of substituted members, so the output can show every change. The round still plays once.
+ *
+ * `preview(declarations)` resolves to the server's rejections keyed by member id. `say(rejections)` turns a list of
+ * rejections into a sentence.
+ */
+export async function substituteRefused(declarations, view, preview, say) {
+  const notes = [];
+  const substituted = new Set();
+  let decls = declarations.map((d) => ({ ...d }));
+  const names = new Map((view.party ?? []).map((m) => [m.id, m.name]));
+  const short = (d) => describeDeclarations([d], view)[0].replace(/^\s*[^:]+:\s*/, '');
+  for (let pass = 0; pass < 3; pass += 1) {
+    const rejections = await preview(decls);
+    const bad = decls.filter((d) => (rejections[d.character_id] ?? []).length > 0);
+    if (!bad.length) break;
+    let changed = false;
+    for (const d of bad) {
+      const list = rejections[d.character_id];
+      const name = names.get(d.character_id) ?? d.character_id;
+      const reach = list.some((r) => REACH_CODES.some((c) => String(r.code).includes(c)));
+      let next;
+      if (d.action === 'attack' && reach && d.target_group_id) next = { character_id: d.character_id, action: 'move', move: 'close', target_group_id: d.target_group_id };
+      else if (d.action === 'hold') continue;
+      else next = { character_id: d.character_id, action: 'hold' };
+      const verb = next.action === 'hold' ? 'holds' : 'advances';
+      const why = say(list);
+      notes.push(`${name}'s order (${short(d)}) can't be carried out: ${why}${/[.!?]$/.test(why) ? '' : '.'} ${name} ${verb} instead.`);
+      decls = decls.map((x) => (x.character_id === d.character_id ? next : x));
+      substituted.add(d.character_id);
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  return { declarations: decls, notes, substituted };
 }

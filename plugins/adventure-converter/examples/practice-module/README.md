@@ -14,6 +14,7 @@ Use this list to check a trial conversion. Locations are room numbers on the map
 | Bold type carries meaning: bold rumours are true | Rumours table, Wick's Rest section |
 | Patron hires the party and states no fee | Wick's Rest, Reeve Tamsin Alder |
 | Map at 5 feet per square, with north to the right of the page | Map page |
+| The key's direction words contradict the compass rose: the rose puts north to the right of the page, and the key ("the door north", "the east door") treats the top of the page as north | Map page and the key of rooms 1 to 12. This one was not planned. The first trial conversion found it, and it stays because published modules contain the same kind of error. A converter has to notice it and rule on which frame the level is drawn in. |
 | Map details: one secret door, one locked door, stairs, a second smaller map for the lower level | Secret door between 4 and 6, locked door between 8 and 9, stairs in 9 and 10 |
 | Locked door whose key is elsewhere in the dungeon | Door east of 8, key in room 7 |
 | Unnumbered room that the key never mentions | The 10 ft by 10 ft closet north of the passage between rooms 2 and 5 |

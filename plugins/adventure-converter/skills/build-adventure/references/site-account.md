@@ -38,7 +38,7 @@ Write it from the build as it stands, not from memory. A part changes several ti
 
 ## The template
 
-A workspace has this as `notes/TEMPLATE.md`. Use the workspace's copy if it differs.
+A workspace has this as `notes/TEMPLATE.md`. Use the workspace's copy if it differs, except that "How it played" always starts with your own plays.
 
 ```markdown
 # <Part name>: conversion notes
@@ -67,7 +67,7 @@ Each limit that shaped this part, in a sentence: what the module wants, and what
 
 ## How it played
 
-What the blind playtests measured in each round, as a range across playtesters, and what changed between rounds. Say which changes nobody has played blind.
+Your own plays first, in a table by build hash and seed, with the counts from `log --counts` and one line on what each play showed. Until someone has played the part blind, write "Nobody has played this part blind". Then what the blind playtests measured in each round, as a range across playtesters, and what changed between rounds. Say which changes nobody has played blind.
 ```
 
 ## The statement table and its six labels
@@ -108,10 +108,10 @@ List everything a reader of the module would not find in it. Leave the judging t
 
 Group the list by the kinds that the additions policy uses (see "Additions and how to list them" in [patterns.md](../../adventure-format/references/patterns.md)), and give each item one line that says what it is and why it is there:
 
-1. **Scenery.** The map, if the module gives none. Every area the module doesn't name, with what its text describes. Features that exist only to carry the referee's notes.
+1. **Scenery.** The map, if the module gives none. Every area the module doesn't name, with what its text describes. Features that exist only to carry the referee's notes. A change to the map that alters no ruling, such as a passage drawn shorter.
 2. **Details that let players discover what the module tells only the referee.** Each clue, quoted, with the module fact it stands for.
 3. **Journal lines.** Each journal entry, quoted. List the quest's name, objectives, offer, and completion line with them.
-4. **Mechanisms.** Flags, schedules rolled at build time, counters, prompts, creatures brought in by a trigger, gated ways, bundled items, monster copies.
+4. **Mechanisms.** Flags, schedules rolled at build time with the conditions each was rolled under, counters, prompts, creatures brought in by a trigger, gated ways, bundled items, monster copies.
 5. **Fees and values.** Each fee, with the words "the module names none", and each amount rolled at build time.
 6. **Readings.** Each place where the module is ambiguous or silent and the adventure had to choose, including any rule you inferred (for example, that a helper stops helping once it is harmed), and any name you had to give to a thing.
 
@@ -119,7 +119,7 @@ To make the list complete, don't rely on what you remember adding:
 
 1. Go through the players' text dump string by string. For each string, ask whether the module says it. If it doesn't, it is an addition.
 2. Go through the build's areas, features, triggers, items, monsters, and flags the same way.
-3. Compare the result with the "Additions" part of each level's guidance in the adventure, which tells the referee the same thing. The two lists must agree.
+3. Compare the result with the labels in the adventure. Each addition is labelled as the conversion's where it is stated, in a feature's notes or a trigger's `fired` text, so search the referee's text dump for "conversion". Every label has a line in your list. Level guidance holds no list of additions, so the account is the only place the owner sees them together.
 
 If a ruling asked for something that isn't in the build, say so here in one line. Don't leave the owner to assume it is there.
 
@@ -129,7 +129,7 @@ If a ruling asked for something that isn't in the build, say so here in one line
 
 **What the game can't do here.** One sentence for each limit that shaped the part: what the module wants, then what the game does. Write only limits you observed in the game or read in the engine's source. Before you write down something you saw on the play tool's screen, find out whether it is the game's, the client's, or the tool's: `tools/play/README.md` says which lines are whose. A feature listed from every cell of its area, for example, is what bxvtt 0.7.0 does, and the tool follows it. Give the upstream issue's number where [engine-behaviour.md](../../adventure-format/references/engine-behaviour.md) lists one.
 
-**How it played.** For each round of blind play: what the playtesters measured, as a range across them, and what changed in the part between rounds. Use the terms of [measurement.md](../../playtest-adventure/references/measurement.md): the counts, the level from 0 to 4 with its evidence, and the rolls the session hung on. Playtesters report no score, so don't write one. Quote one line from each report that says why you changed something. If the last changes have not been played blind, say so.
+**How it played.** When you first write the account, no blind play exists. Put your own plays here, in a table with one row for each: the build's hash, the seed, the counts from `log --counts`, and one line on what the play showed. Write "Nobody has played this part blind" under it, because your own play can't tell the owner what a player who knows nothing would find. Keep the table when blind reports arrive, and add them after it. For each round of blind play: what the playtesters measured, as a range across them, and what changed in the part between rounds. Use the terms of [measurement.md](../../playtest-adventure/references/measurement.md): the counts, the level from 0 to 4 with its evidence, and the rolls the session hung on. Playtesters report no score, so don't write one. Quote one line from each report that says why you changed something. If the last changes have not been played blind, say so.
 
 ## Several sites in one account
 

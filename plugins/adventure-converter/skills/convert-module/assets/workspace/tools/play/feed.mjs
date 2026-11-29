@@ -106,8 +106,19 @@ export function nameIds(text, names) {
 const who = (id, names) => nameIds(id ?? 'something', names);
 const signed = (n) => (n >= 0 ? `+${n}` : `${n}`);
 
+// Wording for the refusals a battle meets most. Every other code falls back to its code and params.
+const PLAIN_REFUSALS = {
+  'combat.attack.out_of_reach': (p, who) => `${who} is ${p.distance ?? p.distance_feet ?? 'too many'} feet from the target, too far to attack in melee.`,
+  'battle.declaration.not_in_front_rank': (p, who) => `${who} isn't in the front rank, so ${who} can't attack in melee.`,
+  'battle.declaration.roster_mismatch': () => 'The round needs one order for each member who has to declare, and no one else.',
+  'magic.cast.unknown_mode': (p, who) => `${who}'s spell has no such mode.`,
+  'magic.cast.target_count': (p, who) => `${who}'s spell has the wrong number of targets.`,
+};
+
 /** One line for a refusal, in words, from its code and params, with ids replaced by names. */
 export function plainRejection(rejection, names) {
+  const known = PLAIN_REFUSALS[rejection.code];
+  if (known) return known(rejection.params ?? {}, nameIds(rejection.params?.character ?? 'The character', names));
   const params = Object.entries(rejection.params ?? {})
     .map(([k, v]) => `${k.replace(/_/g, ' ')} ${typeof v === 'string' ? nameIds(v.includes('_') && !/-\d/.test(v) ? nameOfThing(v, names) : v, names) : JSON.stringify(v)}`)
     .join(', ');

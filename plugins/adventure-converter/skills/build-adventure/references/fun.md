@@ -27,7 +27,7 @@ This checklist is for building. It doesn't measure anything. Measurement is the 
 
 Read [old-school-play.md](../../playtest-adventure/references/old-school-play.md) before you use the checklist. It says how a competent party plays B/X, and it gives the test that separates a defect from the genre at work: could the players have known, and could they have chosen? This checklist uses that test. Lethal danger is fair when the answer to both is yes. Nobody balances an encounter or raises a reward to answer a finding the genre explains.
 
-Play with the party in `playtest/parties/standard-level-1.json`, or the one the brief names. The checker's party, at level 8 with 600 hit points, tells you nothing about how a site feels.
+Play with the party in `playtest/parties/standard-level-1.json`, or the one the brief names, with its spells prepared. The checker's party, at level 8 with 600 hit points, tells you nothing about how a site feels.
 
 ## 1. A decision before the first fight
 
@@ -126,7 +126,7 @@ A decision counts only if the game can carry out each answer. "The players could
 
 - At the first meeting, a journal entry says what the creature wants, in its own terms.
 - If harming it loses the party something, that line says so.
-- Keep such a creature in a one-cell area, so that its encounter doesn't open again on every step.
+- Keep such a creature in a one-cell area, so that its encounter doesn't open again on every step. If it comes to a fight there, only two characters can fight side by side, so don't use a one-cell area for a fight the module sets in the open. [engine-behaviour.md](../../adventure-format/references/engine-behaviour.md) has the entry.
 - Give a wandering group a reason to be where the party meets it.
 - Say in the referee's notes what a nonsense reaction roll means for a creature that can't be talked round.
 
@@ -138,7 +138,7 @@ A decision counts only if the game can carry out each answer. "The players could
 
 **Fix.**
 
-- A trap that deals damage sits on one cell and strikes the one who steps there, with a warning the party can read from the rest of the room. Then the players choose who goes first.
+- A trap that deals damage sits on one cell and strikes the one who steps there, with a warning the party can read from the rest of the room. A search finds a room trap only from the trap's own cell, so the warning is what lets the players go round it or choose who steps on it. Leave a way round, and put nothing the party must reach behind it, because the trap rolls again on each entry until it springs. [engine-behaviour.md](../../adventure-format/references/engine-behaviour.md) has the entries on traps.
 - A creature that ordinary weapons can't hurt gets one honest sign before the party reaches it.
 - Keep the module's numbers, and don't balance an encounter. A fight the party can't win is fair when the screen warned of it and a command leads away. So the first sight has to make going in a choice, and the map has to leave a way back.
 - One spell that ends a fight against weak creatures is the rules at work. Check what the party's spells do to your encounter, and say what happened in your account. Don't change the encounter to prevent it.

@@ -24,4 +24,4 @@ Each limit that shaped this part, in a sentence: what the module wants, and what
 
 ## How it played
 
-What the blind playtests measured in each round, as a range across playtesters, and what changed between rounds. Say which changes nobody has played blind.
+Your own plays first, in a table by build hash and seed, with the counts from `log --counts` and one line on what each play showed. Until someone has played the part blind, write "Nobody has played this part blind". Then what the blind playtests measured in each round, as a range across playtesters, and what changed between rounds. Say which changes nobody has played blind.

@@ -36,7 +36,7 @@ To add a probe, copy a short one such as `tools/probes/clock.mjs`. A probe expor
 - **Behaviour:** A keyed encounter is checked on every move into any cell of its area, not only on crossing into the area. If the encounter ended without every monster slain or routed, it opens again on the party's next step inside. It stops only when the area is resolved.
 - **Seen at:** 2.13.0. **Issue:** #476. **Probe:** `keyed-reopens`.
 - **For an author:** A friendly group in a six-cell room meets the party six times on the way across. A truce with a hostile group lasts one step.
-- **Workaround:** Key a group that the party talks to or walks past on a one-cell area at the spot where the party deals with it, such as a gate or a counter, and leave the room around it without an encounter. Or bring the group in with a trigger on `area_entered`, which fires once per entry.
+- **Workaround:** Key a group that the party talks to or walks past on a one-cell area at the spot where the party deals with it, such as a gate or a counter, and leave the room around it without an encounter. A fight that starts on that cell is two characters wide, as [the entry on one-cell areas](#a-one-cell-area-lets-two-fight-side-by-side-whatever-room-it-is-in) says. Or bring the group in with a trigger on `area_entered`, which fires once per entry.
 
 ### A keyed group can't be absent, and nothing empties an area in advance
 
@@ -129,12 +129,19 @@ To add a probe, copy a short one such as `tools/probes/clock.mjs`. A probe expor
 - **For an author:** The meeting line can contradict the room's description.
 - **Workaround:** None for a keyed group. For a spawn, choose a distance that fits the place.
 
-### In an open room everyone is in the front rank
+### A one-cell area lets two fight side by side, whatever room it is in
 
-- **Behaviour:** The party's front rank is as wide as the place. In a passage one cell wide it is two characters. In an open room it can be the whole party.
-- **Seen at:** 2.13.0. **Issue:** #496. **Probe:** none.
-- **For an author:** The marching order protects the weak characters only in corridors. First-level parties lose their back rank in the first round of a fight in a large room.
-- **Workaround:** None in the format. Weigh it when you choose where a hard fight happens.
+- **Behaviour:** The number of characters who can fight side by side is twice the side of the largest square of cells that holds the party's cell and lies inside the party's own area, joined by open edges. Only the area the party stands in counts, and the room around a one-cell area doesn't. A one-cell area gives 2. An area 1 cell wide gives 2 however long it is. An area 2 by 3 gives 4, and an area 3 by 3 gives 6. The same number limits each group of monsters: of six kobolds, two attacked in a round on a one-cell area and all six in the open room. In the source, cells that belong to no area count together as one space, so a passage 1 cell wide gives 2, missile attacks are not limited, and the ruleset flag `formation_width_limit` turns the limit off.
+- **Seen at:** 2.13.0. **Issue:** #496. **Probe:** `front-rank-width`.
+- **For an author:** A one-cell area cut for a meeting, a prompt, or a thing to act on also sets the width of any fight that starts on it. Against one strong monster, two attackers in place of six can turn a fair fight into one the party can't win. Against a crowd the same cell protects the party, because only two of the crowd can strike. In an open room the marching order protects nobody: a whole first-level party is in the front rank and can lose its weak members in the first round.
+- **Workaround:** Decide where each fight happens before you cut areas. Where the module's fight is in the open, key the encounter on an area as wide as the party needs, which is 3 by 3 for six characters. Keep a one-cell area for a creature the party talks to and for a spot nobody fights over. Where a prompt or a line must come at the door of such a room, put it on a trigger for entering the room's area. Keep the choke points the source draws.
+
+### What the regeneration parameters do
+
+- **Behaviour:** `per_round` is the hit points the monster regains at the end of each round while it is hurt. `delay_rounds` is the wait after it was last hurt: with 2 it regains nothing at the end of a round it was hurt in and starts at the end of the next, and with 0 it regains at the end of the round it was hurt in. `revive` is a dice expression that is rolled when the monster dies. The monster gets up with 1 hit point at the end of the round that is the roll less 1 after the round it died in. So it fights again that many rounds after it fell, and a roll of 1 puts it back up before the party's next action. `blocked_by` lists the elements whose damage is never regained. A monster with `revive` stays dead only when damage of those elements alone has reached its full hit points, so fire that kills a monster already hurt by weapons doesn't stop it getting up. A monster that is down can't be attacked, so the party can't burn it where it lies. When every monster in the fight is down at once the fight ends, and a regenerating monster that is down then stays dead.
+- **Seen at:** 2.13.0. **Issue:** #508. **Probes:** `regeneration-heal`, `regeneration-revive`, `regeneration-fire`.
+- **For an author:** `revive` is not "a body that rises again unless it is burned". With `revive: '1d3'` a third of the bodies are standing again before the party acts (91 of 256 deaths in a test), and two such monsters end a fight only when both fall in one round. A lone regenerating monster stays dead the first time it falls, because the fight ends. `per_round: 0` with `revive` gives a monster that gets up with 1 hit point and stays at 1.
+- **Workaround:** For a creature that rises unless the party burns the remains, leave `revive` out. Let it die, and bring it back with a trigger or with the referee's spawn, guarded by a flag that the referee sets when the party burns it. Keep `revive` for a creature that works as a troll does. Give it a die whose smallest roll is 2 or more, such as `1d2+1`, so that every death costs it a turn, and count the fire the party can deal against its full hit points.
 
 ### The game checks morale, and only the referee sees the roll
 
@@ -224,7 +231,14 @@ No probe covers these. Each was seen in play at 2.13.0.
 - **Behaviour:** A room trap with `trigger: 'enter'` rolls a 2 in 6 chance on every move into a cell of its area, including moves inside it, until it springs or a `room_traps` search finds it. After either it never rolls again. With `trigger: 'open'` it rolls when a door on the area's edge is opened. The chance can't be authored. The event that reports a sprung trap names the area's id, and an app may print it.
 - **Seen at:** 2.13.0. **Issue:** #489. **Probe:** `room-trap`.
 - **For an author:** A trap "at the north entrance" that is keyed to a whole room can spring in the far corner. A module that states its own odds can't be matched. A trap with `affects: 'party'` and 1d6 damage can kill most of a first-level party on one roll.
-- **Workaround:** Put a trap that belongs to a spot on a one-cell area of its own, hitting the one who steps there, with an area id that names what springs and a visible feature that hints at it. A room trap is the only way to make the game deal damage at a place.
+- **Workaround:** Put a trap that belongs to a spot on a one-cell area of its own, hitting the one who steps there, with an area id that names what springs and a visible feature that hints at it. A room trap is the only way to make the game deal damage at a place. The next entry says where a search for it works.
+
+### A room trap can be searched for only from inside its area
+
+- **Behaviour:** A search for room traps looks at the area the party's cell belongs to, and at traps with `trigger: 'open'` behind the doors of that cell. From a cell beside a trapped area the search rolls, can pass, and finds nothing, and the players read the same "finds nothing" as for a failed roll. So a trap with `trigger: 'enter'` has rolled its 2 in 6 before the party stands anywhere it can be found from. It rolls again on every entry until it springs or is found, and that includes the step back from a cell beyond it. A trap with `trigger: 'open'` can be found from the cell outside its door before the door is opened, and a trap that has been found never springs.
+- **Seen at:** 2.13.0. **Issue:** none. **Probe:** `trap-search-cell`.
+- **For an author:** For a trap that springs on entry, "warn, then search" doesn't exist. The players' choices are to go round, to send one character first, or not to go. Anything that lies beyond a trapped one-cell area costs two rolls, one in and one out, so a treasure or a hidden space behind the cell doubles the trap's chance.
+- **Workaround:** Where the module expects a careful party to find a trap first, put a door in front of it and use `trigger: 'open'`. Never put the only way to something the party should reach through a trapped one-cell area: open a hidden space off the next cell. Say in the trap's notes where a search works.
 
 ### A gate does not hide a transition
 
@@ -421,6 +435,7 @@ No probe covers these. Each was seen in play at 2.13.0.
 | `flag-typed` | Flag values are typed |
 | `flag-unset` | A condition can only test that a flag equals a value |
 | `flier-ground-rate` | A monster moves at its ground rate |
+| `front-rank-width` | A one-cell area lets two fight side by side, whatever room it is in |
 | `gate-on-open` | A gate is checked when the party opens the door |
 | `gated-transition-listed` | A gate does not hide a transition |
 | `journal-order` | A trigger's journal entry comes last |
@@ -437,6 +452,9 @@ No probe covers these. Each was seen in play at 2.13.0.
 | `place-party-events` | A referee's placement counts as arriving |
 | `quest-reward-by-hand` | A quest the referee completes pays nothing |
 | `referee-commands` | No command wounds, heals, or sets a stance |
+| `regeneration-fire` | What the regeneration parameters do |
+| `regeneration-heal` | What the regeneration parameters do |
+| `regeneration-revive` | What the regeneration parameters do |
 | `remove-coins-exact` | `remove_coins` makes no change |
 | `room-trap` | A room trap rolls 2 in 6 on every step and springs once |
 | `search-once` | A search is one roll for each character on each cell |
@@ -444,5 +462,6 @@ No probe covers these. Each was seen in play at 2.13.0.
 | `spawn-stance` | A spawned group rolls its reaction, unless it joins an open encounter |
 | `stance-opening` | What each stance does when the encounter opens |
 | `town-events` | The town |
+| `trap-search-cell` | A room trap can be searched for only from inside its area |
 | `trigger-order` | Triggers fire in document order and read flags live |
 | `wandering-row-label` | A wandering row's name is the players' name for a mixed group |

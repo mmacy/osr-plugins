@@ -12,6 +12,7 @@ Contents:
 - [Stance and the first round](#stance-and-the-first-round)
 - [A creature that might be absent, returns, or arrives later](#a-creature-that-might-be-absent-returns-or-arrives-later)
 - [A creature the referee sends after the party](#a-creature-the-referee-sends-after-the-party)
+- [The module's wandering table](#the-modules-wandering-table)
 - [A fact only the referee can decide](#a-fact-only-the-referee-can-decide)
 - [Roll each visit](#roll-each-visit)
 - [Hidden treasure and hidden things](#hidden-treasure-and-hidden-things)
@@ -92,10 +93,11 @@ Read every area name once inside the sentence the feed writes. `node tools/dump-
 5. Don't rely on a `cell` to say where in a large area a thing is. In bxvtt 0.7.0 a feature is listed as here anywhere in its own area, even when it has a cell of its own, and it stays drawn on the map at its cell once the players have it. Word the feature so that it locates itself ("at the foot of the north wall"), or use the next step.
 6. Cut a one-cell area out of a larger one whenever one of these is true:
    - The party must find, search, or act on something at that spot.
-   - A trap there should name itself in the feed.
+   - A trap there should name itself in the feed. [What the game can't do by hand](#what-the-game-cant-do-by-hand) says where a trap may stand.
    - An encounter there should open when the party approaches the spot, and not on every step in the room.
    - A description should be read only on arrival, such as the far end of a long corridor.
-7. Give a treasure cache a `cell` only in a one-cell area. In a larger area the lint rule `cache-cell` fails the build.
+7. Weigh what a one-cell area costs before you cut one. A fight that opens while the party stands in it is fought two abreast, even when the cell lies in the middle of an open room: in a measured nine-cell room six could fight side by side, and on a one-cell area cut from that room two could. Don't cut one where the module sets a fight in the open. [engine-behaviour.md](engine-behaviour.md) has the entry.
+8. Give a treasure cache a `cell` only in a one-cell area. In a larger area the lint rule `cache-cell` fails the build.
 
 ```js
 level
@@ -196,7 +198,7 @@ What a keyed encounter can't do:
 - It can't be absent. The group appears whenever the party steps into the area.
 - It can't be removed in advance. Only an open encounter can be ended and its area resolved.
 - It can't be conditional on a flag, an item, or the hour.
-- It opens again on every step the party takes inside its area, until every member is slain or routed or the referee resolves the area. So a keyed encounter whose stance is anything but `attacks` goes in a one-cell area. In a larger area the lint rule `reopening-encounter` fails the build.
+- It opens again on every step the party takes inside its area, until every member is slain or routed or the referee resolves the area. So a keyed encounter whose stance is anything but `attacks` goes in a one-cell area. In a larger area the lint rule `reopening-encounter` fails the build. The party then fights two abreast there ([engine-behaviour.md](engine-behaviour.md)). For a fight the module sets in the open, key the creature `attacks` in the plain room, or bring it in with a trigger on entering the room and accept a rolled reaction.
 
 What a group brought in by a trigger can't do:
 
@@ -253,6 +255,8 @@ An area has no field for referee text, so the gate carries its notes on a featur
 | It defends a place and would let intruders back out | `uncertain`, in a one-cell area | A round in every case: 24 measured entries of 24 opened with the party free to choose, 10 of them with the party alone surprised. The game rolls the reaction again each round the party waits. A party that left was let go at once in 21 of those 24 and pursued in 3. |
 | It talks, trades, ignores the party, or helps | `indifferent` or `friendly`, in a one-cell area | No fight unless the party starts one. |
 | The module doesn't say | No stance, in a one-cell area | Whatever the reaction roll gives. |
+
+Every row but the first puts the fight on a one-cell area, where two characters can fight side by side ([engine-behaviour.md](engine-behaviour.md)). A creature that a first-level party can only beat with its numbers is harder there than the module made it.
 
 Then:
 
@@ -380,13 +384,19 @@ For a creature that arrives when the referee calls a condition, such as a storm 
 
 **Reason.** A band the players are told about and then told isn't there is worse than no band, and a truce with a keyed group lasts until the party's next step.
 
-**When not to use it.** Don't use it for a creature whose attitude must be fixed. Its reaction is rolled.
+One creature that may be absent and must attack has no pattern at osrlib 2.13.0. A creature a trigger brings in rolls its reaction, and the anchor group that [engine-behaviour.md](engine-behaviour.md) describes needs a group that is always there. For such a creature:
+
+1. Use this pattern, and say in the trigger's `fired` text that the creature attacks whatever the roll says, and that the referee starts the fight, with the control by its label.
+2. Never state the creature's attitude in the journal line that announces it. The game rolls the reaction after the line is written, and in play "The moths come for the light" was followed by the game's "The monsters pay the party no mind". Say what the party perceives: "Moths rise from the sacks in a cloud."
+3. Record the limit in the account of the part: a table with no referee can meet this creature and be ignored by it.
+
+**When not to use it.** Don't use it for a group whose attitude must be fixed and which is always there. Key that group, or key an anchor group for it.
 
 ## A creature the referee sends after the party
 
 **Situation.** The module gives a creature a room and also has it hunt, roam, or answer a noise: it follows the party from room to room, or it is the one creature that roams the level.
 
-**Pattern.** Keep it keyed in its room, in a one-cell area, so that it is right with no referee. Add four triggers.
+**Pattern.** Keep it keyed in its room, in a one-cell area, so that it is right with no referee. The fight there is two abreast ([engine-behaviour.md](engine-behaviour.md)). Add four triggers.
 
 1. A trigger that answers a flag value the referee sets, with a journal line and no consequence.
 2. A second trigger on the same value, listed after the first, that spawns a copy near the party.
@@ -460,6 +470,73 @@ Turn the level's wandering checks off (`NO_WANDERING`) when the module's only wa
 
 **When not to use it.** If the creature has no fixed room, don't key it at all. Use the pattern before this one.
 
+## The module's wandering table
+
+**Situation.** The module gives a level a wandering monster check and a table: a d6 or d8 of results, some of them conditional ("from dusk to dawn only", "if it is not in its den") and some of them "nothing".
+
+**Pattern.**
+
+1. State the level's wandering every time: `NO_WANDERING`, or `wandering(chance_in_six, interval_turns, table)`. A level that states nothing gets the game's default checks on its built-in table.
+2. The game rolls a d20 on every table, so the rows cover the rolls 1 to 20 in order, with no gap and no empty row. Write a d20 table as it stands. For a table on another die, keep the module's own numbers and pass the die: `wanderingTable(id, label, level, rows, { die: 6 })` spreads the rows over the 20 rolls as evenly as it can. The odds shift a little, so the account of the part calls the table Approximated.
+3. A row can't be "nothing". Take those rolls out of the table and carry them in the chance: lower `chance_in_six`, or lengthen `interval_turns` by the same share when the module's chance is already 1 in 6.
+4. A row can't be conditional, and the game doesn't know the hour. Take each conditional result out of the table and make it a referee flag whose trigger spawns the creature. Tell the referee how to roll for it in the level's guidance, under "By hand".
+5. One unique creature is never a row, because the table would bring it again after it is dead. Use [A creature the referee sends after the party](#a-creature-the-referee-sends-after-the-party).
+6. When rolls have been taken out, number the rows that remain from 1, and pass the count of their rolls as the die.
+7. Use a bundled copy for every row. A creature the module takes from the general rules, with no treasure of its own, keeps what such a creature carries: `carried: true`.
+8. Give each row a name that is safe for players to read. The game shows it to them as the group's label when the row's monsters come from more than one family.
+9. In the level's guidance, the part labelled "Wandering monsters" gives the chance and the interval, and says whether they are the module's or the conversion's. The module's table, and what you did to it, go in the account of the part.
+
+```js
+// The module: "Check every 2 turns, 1 in 6. Roll d6: 1-2 giant rats (1d6), 3 flour moths (1d4),
+// 4 nothing stirs, 5 the hound, if it is not in its kennel, 6 bats (2d4), from dusk to dawn only."
+
+const BATS = flag('old_mill.bats', {
+  come: { setBy: 'referee', meaning: 'Bats come down on the party, 30 feet away.', when: 'your own roll at night brings the bats' },
+});
+
+// A creature from the general rules keeps what such a creature carries.
+const WANDERING_RAT = monsterCopy('giant_rat', { id: `${P}_wandering_rat`, name: 'Wandering giant rat', carried: true });
+const BAT = monsterCopy('normal_bat', { id: `${P}_bat`, name: 'Bat of the mill', flies: true });
+
+// Rolls 4, 5, and 6 can't be rows, so three rolls are left, and the rows are numbered on a die
+// of 3. The helper spreads them over the game's 20 rolls: 13 for the rats and 7 for the moths.
+const table = wanderingTable(
+  `${P}_wanderers`,
+  'Wanderers in the old mill',
+  1,
+  [
+    [1, 2, 'Giant rats from the sack loft', WANDERING_RAT, '1d6'],
+    [3, 3, 'Flour moths', MOTH, '1d4'],
+  ],
+  { die: 3 },
+);
+// Half the module's rolls bring nothing the game can roll, and its chance is already the lowest
+// the game has, so the game checks half as often: 1 in 6 every 4 turns.
+const levelWandering = wandering(1, 4, table);
+
+// The hound is one creature, so its row is the flag of its own pattern. The bats need the hour,
+// which the game doesn't know, so their row is a flag too.
+const batsCome = onFlag(`${P}_bats_come`, BATS, 'come', {
+  consequences: [spawn(BAT, '2d4', 30)],
+  fired: `When your own roll at night brings the bats, set the flag ${BATS} to come. 2d4 bats appear 30 feet from the party. The game rolls their reaction.`,
+});
+// Two parts of the level's guidance. The module's table itself goes in the account of the part.
+const byHand = [
+  'By hand',
+  `Every 2 turns roll a d6 with Roll dice, and on a 1 roll again. A 5 brings the hound: set the flag ${HOUND} to comes, unless it reads destroyed. A 6 at night brings the bats: set the flag ${BATS} to come.`,
+];
+const wanderGuide = [
+  'Wandering monsters',
+  `1 in 6 every 4 turns, for giant rats and flour moths. The module checks every 2 turns on a table half of which the game can't roll, so the interval is this conversion's choice.`,
+];
+```
+
+The level is then built with `wandering: levelWandering`, `batsCome` goes in the site's `triggers`, and `byHand` and `wanderGuide` are parts of the level's `guide(...)`. The `instructions` export tags the guidance with the flag it tells the referee to set: `{ at: 'old_mill/1', needs: BATS.set('come') }`.
+
+**Reason.** A table the game rolls works with no referee. A result the game can't roll is lost at most tables, so it is worth a flag only when the module's site depends on it.
+
+**When not to use it.** When the module's only wandering monster is one unique creature, turn the checks off, as [A creature the referee sends after the party](#a-creature-the-referee-sends-after-the-party) says.
+
 ## A fact only the referee can decide
 
 **Situation.** The module depends on something no game can see: whether a character spoke the password, whether the party dug in the right place, whether an NPC took offence, whether the storm has broken.
@@ -474,7 +551,8 @@ Turn the level's wandering checks off (`NO_WANDERING`) when the module's only wa
 6. Write `journal` for the players: what the party now knows, true whichever way the event came about.
 7. Pass `repeatable: false` when the trigger writes a journal entry or gives something. Leave it repeatable when the referee may need it again.
 8. Export the declarations with `exportFlags`. The referee's guide and the build's checks are made from that export, and a flag that a trigger uses and no file exports fails the build (`flag-unknown`).
-9. List each instruction to the referee in the `instructions` export, with the command it needs. The build then fails (`referee-instruction`) if the referee is told to set a value that nothing answers.
+9. State a flag the referee sets at one spot in a prompt at that spot and in the notes of a feature there. Only a flag that isn't tied to one spot goes in the level's guidance, under the label "By hand". [The level guidance rules](../../adventure-text/references/referee-text.md) say what a level's guidance holds.
+10. List each instruction to the referee in the `instructions` export, with the command it needs. The build then fails (`referee-instruction`) if the referee is told to set a value that nothing answers.
 
 ```js
 const HORN = flag('old_mill.horn', {
@@ -497,7 +575,7 @@ const hornBlown = onFlag(`${P}_horn_blown`, HORN, 'blown', {
 At the end of the file:
 
 ```js
-export const flags = exportFlags(HORN, WOLVES, AWAY, VISIT, RATS, HOUND, HEARTH, WHEEL, SHEPHERD);
+export const flags = exportFlags(HORN, WOLVES, AWAY, VISIT, RATS, HOUND, HEARTH, WHEEL, SHEPHERD, BATS, FLOOR);
 // Caches the site says are hidden. The lint checks that each lies behind a secret door or a gate.
 export const hidden = [...hearth.hidden];
 // Referee instructions, each tagged with the command the referee needs to carry it out.
@@ -507,6 +585,8 @@ export const instructions = [
   { at: 'yard_horn', needs: HORN.set('blown') },
   { at: 'bitten_chain', needs: HOUND.set('comes') },
   { at: 'jammed_wheel', needs: WHEEL.set('turning') },
+  { at: 'sagging_boards', needs: FLOOR.set('searched') },
+  { at: `${D}/1`, needs: BATS.set('come') }, // an instruction in the level's guidance
 ];
 // Lint findings this site accepts, each with a reason.
 export const allow = [];
@@ -530,11 +610,11 @@ When the game can detect one way to the result and only the referee can judge an
    - It happens on the first visit, when it is the site's main attraction.
    - Nothing happens twice running, when a second empty visit would stall a quest.
    - Only the weaker results come up in the first visits, when the table has results that would kill a new party.
-3. `scheduleFromSeed` tries seeds from 1 upward and returns the first schedule that fits, with its seed. Record the conditions in a comment and in the level's guidance.
+3. `scheduleFromSeed` tries seeds from 1 upward and returns the first schedule that fits, with its seed. Record the conditions in a comment, in the notes that hold the schedule, and in the account of the part.
 4. Keep the current line of the schedule in a counting flag whose values are words, and move it on with `counter`. A trigger can't add, so `counter` writes one trigger for each step, in the order that works: from last to first, with a spare value for the wrap from the last line to the first.
 5. Count on `townEntered()`. Don't count on arrival at the site: the game reports an arrival every time the referee places the party there, so one visit would run through several lines.
 6. Set the first line in the once-only first-arrival trigger, and list that trigger before the counter's triggers. Nothing in `counter` sets it.
-7. Print the schedule in the level's guidance beside the module's own procedure, and say that the referee can overrule the flag.
+7. Print the schedule beside the module's own procedure in the notes of a feature at the place the schedule governs, where the referee wants it. The level's guidance gets one sentence under the label "Schedules": what comes and goes, where its notes are, and the flag that overrules it. [The level guidance rules](../../adventure-text/references/referee-text.md) give the parts of a level's guidance and the 250-word limit.
 
 ```js
 const VISITS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
@@ -574,15 +654,17 @@ const firstArrival = trigger(`${P}_first_arrival`, dungeonEntered(D), {
   fired: `When the party first arrives at the mill, the game sets the flags the site runs on: ${VISIT} to ${VISITS[0]}, ${AWAY} to ${AWAY_ON[0]}, ${WOLVES} to home, and ${RATS} to nesting.`,
 });
 
-// The schedule goes in the level's guidance, beside the module's own procedure.
+// The schedule's lines, its conditions, and the module's own procedure go in the notes of a
+// feature at the place the schedule governs. The level's guidance gets one sentence.
 const AWAY_TEXT = AWAY_ON.map((who, n) => `${VISITS[n]} ${who === 'wolves' ? 'away' : 'at home'}`).join(', ');
+const wolvesNotes = `The module gives an even chance on each visit that the pack is away. This conversion rolled that once for six visits (seed ${AWAY_SEED}), with the pack away on the first and never twice running: ${AWAY_TEXT}. The count moves on each time the party returns to town.`;
 const wolvesGuide = [
-  'The wolves',
-  `The module gives an even chance on each visit that the pack is away. This conversion rolled that once for six visits (seed ${AWAY_SEED}), with the pack away on the first and never twice running: ${AWAY_TEXT}. The count moves on each time the party returns to town. To overrule it, set the flag ${AWAY} to wolves or to none before the party reaches area 3.`,
+  'Schedules',
+  `The wolves of area 3 are away on some visits. The notes on the grey fur have the schedule. To overrule it, set the flag ${AWAY} to wolves or to none.`,
 ];
 ```
 
-The site's `triggers` list is then `[firstArrival, ...visit.triggers, ...]`, and `wolvesGuide` is one part of the level's `guide(...)`.
+The site's `triggers` list is then `[firstArrival, ...visit.triggers, ...]`. `wolvesNotes` is a paragraph of the notes on the grey fur in area 3, and `wolvesGuide` is one part of the level's `guide(...)`.
 
 A schedule that moves on each return to town moves on when the party comes home from any site. If a schedule must move only when the party visits this one site, `counter` doesn't fit. Use a pair of flags: a trigger on arrival sets an "arrival" flag to `due`, and each step fires on the party's first walk off the entrance area, requires `due`, and sets it to `counted`. A placement then moves nothing.
 
@@ -662,6 +744,43 @@ Test it as a player with `node tools/play.mjs`. Before the find, the scene lists
 
 The same pattern hides a secret room that the story needs. Wherever a clue points at a secret door, add the flag that reveals it.
 
+Nothing can be reached only after a trap has sprung. No trigger pattern matches a sprung trap. A cache in the trap's area is listed as soon as the party stands there, whether or not the trap sprang. A hidden space can't share the trap's cell, and must not open off it, because every step onto a trapped cell rolls again. So a thing the module puts at the bottom of a pit is given by a referee flag. Its trigger gives the coins or the items and writes the journal line, and the notes of the warning feature tell the referee when to set it. The trap's line in the feed is the referee's cue. A consequence can give coins and bundled items, and it can't give a gem or a piece of jewellery.
+
+```js
+const FLOOR = flag('old_mill.floor', {
+  searched: { setBy: 'referee', meaning: 'The first character gets the pouch from under the grain store.', when: 'the floor of the grain store has given way and the players search the hole', once: true },
+});
+```
+
+```js
+level
+  // The module: the floor of the grain store gives way, and a pouch lies in the race beneath it.
+  .area('o', {
+    id: 'rotten_floor', // what springs
+    name: 'Grain store',
+    description: 'A store no bigger than a cupboard opens off the passage, with empty bins along its back wall.',
+    trap: trap({ kind: 'room', trigger: 'enter', damage_dice: '1d6' }),
+    features: [
+      {
+        id: 'sagging_boards',
+        kind: 'custom',
+        cell: [10, 5], // read from the passage, before anyone steps in
+        description: 'The floorboards of the store sag in the middle, and water runs loud beneath them.',
+        referee_notes: `The floor gives way under whoever steps on it: 1d6, on 2 in 6, once. The module puts a pouch of 30 gp in the race below. The game can't tell that the floor has gone, so when it has and the players search the hole, set the flag ${FLOOR} to searched. The sagging boards are this conversion's warning.`,
+      },
+    ],
+  })
+```
+
+```js
+const pouchFound = onFlag(`${P}_pouch_found`, FLOOR, 'searched', {
+  consequences: [grantCoins(stated({ gp: 30 }))],
+  repeatable: false,
+  fired: `When the floor of the grain store has given way and the players search the hole, set the flag ${FLOOR} to searched. The game gives the first character the pouch of 30 gp.`,
+  journal: 'A leather pouch is wedged between the stones of the race, under the broken floor.',
+});
+```
+
 **Reason.** Treasure the players can see from the doorway is not found, it is collected. And a secret that closes the story can't hang on one roll.
 
 **When not to use it.** Treasure the module puts in plain sight stays a plain cache in the room. Say in its notes that the players see it and can take it with one command.
@@ -713,7 +832,7 @@ A clue is a plain physical detail that lets a player reason before acting. It is
    | Once inside, by looking | A `custom` feature of the area |
    | At one exact spot | A feature of a one-cell area |
    | At close quarters, after a fight | A `journal` line on a `monster_defeated` trigger, true for a rout as well as a kill |
-   | When a creature first appears | A `journal` line on a trigger of its own, listed before the trigger that brings the creature |
+   | When a creature first appears | A `journal` line on a trigger of its own, listed before the trigger that brings the creature. It says what the party perceives, never what the creature does next, because the game rolls its reaction afterwards |
    | When an item changes hands | A `journal` line on the trigger that gives it |
    | From an NPC who would say it | A once-only `journal` line on first entering the NPC's area, in reported speech, with only what the module has it know |
 
@@ -759,7 +878,8 @@ A clue is a plain physical detail that lets a player reason before acting. It is
 1. Search your referee text for "by hand", "apply", "yourself", "roll", and "resolve". For each instruction, ask whether one of the referee's controls can carry it out. The referee can give and take items and coins, award experience, set a flag, spawn monsters, change a door, place the party, advance time, end an encounter, and add or remove a member. The referee can't wound, heal, poison, or charm a character, set a monster's hit points or stance, or change a roll. [engine-behaviour.md](engine-behaviour.md) has the full list.
 2. If a control can do it, name the control by its label, and add the instruction to the `instructions` export with the command it needs.
 3. If none can, look for a mechanism:
-   - A room trap deals damage, kills with or without a save, applies a condition for a duration, drops the victim down a pit, or moves the party. Put it on a one-cell area at the spot, give the area an id that names what springs, and give the players a feature that warns of it.
+   - A room trap deals damage, kills with or without a save, applies a condition for a duration, drops the victim down a pit, or moves the party. Put it on a one-cell area at the spot, give the area an id that names what springs, and give the players a feature that warns of it. A search finds a trap only from the trap's own cell. For a trap that springs on entry, the step onto that cell has already rolled, so the warning lets the party go round or choose who steps first, and doesn't let it make the trap safe from outside. A trap that springs on a door can be searched for from its cell before the door is opened. [engine-behaviour.md](engine-behaviour.md) has the entries.
+   - A trap that springs on entry rolls on every step onto its cell until it springs, the way back included. Never make a trapped cell the only way to something the party should reach, and never open a hidden space off it.
    - A second copy of a monster, swapped in by a flag, gives a creature a different attack.
    - A spawn stands for "arrives". A gate stands for "can't pass until".
 4. Make a trap strike the one who triggers it (`affects: 'triggerer'`, the default) unless you have played it against the party the module is written for. A trap on the whole party can end a first-level session.
@@ -772,7 +892,7 @@ level
   // The module: steam from a split pipe scalds whoever opens the boiler room door.
   .area('b', {
     id: 'scalding_steam', // what springs: one app prints a sprung trap's area id as words
-    name: 'Passage to the boiler room',
+    name: 'Boiler room passage',
     description: 'The passage ends at an iron door that is warm to the touch.',
     trap: trap({ kind: 'room', trigger: 'open', damage_dice: '1d6' }),
     features: [
@@ -781,7 +901,7 @@ level
         kind: 'custom',
         description: 'The paint on the door has blistered and peeled around its edges, and the floor before it is wet.',
         referee_notes:
-          "The game runs the steam as a trap: 1d6 to the character who opens the door, on 2 in 6, once. A search for traps here finds it and makes it safe. The module scalds on every opening. The blistered paint is this conversion's warning.",
+          "The game runs the steam as a trap: 1d6 to the character who opens the door, on 2 in 6, once. A search for traps finds it and makes it safe, and it works only from this cell, before the door is opened. The module scalds on every opening. The blistered paint is this conversion's warning.",
       },
     ],
   })
@@ -828,7 +948,8 @@ const shepherdPrompt = prompt(
 4. For a fact the party should learn on arrival, such as how long the tide leaves the causeway dry, write it as a journal line on first arrival and repeat the reminder to the referee on every arrival with a prompt.
 5. Word a journal line so that it is true however the event came about: for a kill and a rout, for the referee's flag and the game's trigger, and whichever of two events came first.
 6. A trigger's journal line is written after its consequences and everything they cause. When a line must come before the game's own line, or before a quest's line, split the trigger in two on the same event: first the one with the journal line and no consequence, then the one with the consequences.
-7. Where a description still mentions something that has ended, tell the referee so in the notes of the thing that ends it.
+7. A journal line beside a spawn never states the creature's attitude. The game rolls the reaction after the line is written.
+8. Where a description still mentions something that has ended, tell the referee so in the notes of the thing that ends it.
 
 ```js
 // The wheel is freed in area 4. The next time the party crosses the yard, the place has changed.
@@ -851,12 +972,12 @@ Use the entry of the first area for "on arrival", not the arrival event, when th
 
 **Pattern.**
 
-1. Write one quest for each hook. Activate it with `scenarioOffered(D)`, and add `scenarioOnArrival(D)` to the site's triggers, so that a patron can offer it in town and a party that turns up unasked still gets it. Both need an entry for the dungeon in `SCENARIOS` in `shared.mjs`, such as `old_mill: { value: 'mill', name: 'the old mill' }`: the value of the scenario flag, and the dungeon's name as a referee reads it in a sentence.
+1. Write one quest for each hook. Activate it with `scenarioOffered(D)`, and add `scenarioOnArrival(D, { quest })` to the site's triggers, so that a patron can offer it in town and a party that turns up unasked still gets it. Both need an entry for the dungeon in `SCENARIOS` in `shared.mjs`, such as `old_mill: { value: 'mill', name: 'the old mill', site: 'old-mill' }`: the value of the scenario flag, the dungeon's name as a referee reads it in a sentence, and the site file that builds it.
 2. Write the `offer` as the patron speaking, with `speaker` set. Its first sentence says who is speaking. An offer with no speaker fails the build (`offer-speaker`).
 3. Make the objectives visible from the start, and word them by place and not by monster, so that their names spoil nothing: "Clear the cellar", not "Kill the wight".
-4. Complete each objective on something the game can detect: a flag set, an area entered, an item acquired, town entered with a condition. Hang an objective on a flag when the referee may need to complete it by hand, and say in the guidance which flag.
+4. Complete each objective on something the game can detect: a flag set, an area entered, an item acquired, town entered with a condition. Hang an objective on a flag when the referee may need to complete it by hand, and say which flag in the text of the trigger that starts the quest, through `scenarioOnArrival`'s `more`.
 5. End a quest that pays in town: its last objective is `townEntered()`, conditioned on the flags of the others.
-6. Where the module says the party is paid and names no sum, pay `fee(kind)` on completion and put `feeNote(kind, who)` in the level's guidance, which says that the sum is the conversion's. The kinds and their sums are in `FEES` in `shared.mjs`: an institution, a community, or one person. Ask the owner before work starts if the sums should differ. Where the module names a sum, pay it with `grantCoins`.
+6. Where the module says the party is paid and names no sum, pay `fee(kind)` on completion, and pass `fee` and `payer` to `scenarioOnArrival`. It then adds the fee's note, which says that the sum is the conversion's, to the text of the trigger that starts the quest. The note doesn't go in a level's guidance, because the quest is paid in town, where no level's guidance is on screen. The kinds and their sums are in `FEES` in `shared.mjs`: an institution, a community, or one person. Ask the owner before work starts if the sums should differ. Where the module names a sum, pay it with `grantCoins`.
 7. Write the completion line about what changed for the people who asked. Never have it say the party learned something the game didn't show them, or was paid something the game didn't give. Don't state the sum in it: the sum is a setting.
 8. Set `concludes_adventure` to false unless the module has an ending.
 
@@ -887,11 +1008,17 @@ const quests = [
     }),
   },
 ];
-// The guidance says that the sum is the conversion's.
-const feeGuide = ['The fee', feeNote('community', 'a village')];
+
+// The trigger that starts the quest carries the fee's note and how to complete an objective by hand.
+const questStarts = scenarioOnArrival(D, {
+  quest: 'Clear the old mill',
+  fee: 'community',
+  payer: 'a village',
+  more: `If the party rids the mill of the wolves without a fight, set the flag ${WOLVES} to cleared.`,
+});
 ```
 
-A quest that the referee completes by hand pays nothing, so the fee's note in the guidance is also how the referee knows what to pay.
+`questStarts` goes first in the site's `triggers`. A quest that the referee completes by hand pays nothing, so the fee's note is also how the referee knows what to pay.
 
 **Reason.** A quest that appears on arrival, hides its objectives, and pays nothing gives a session no shape and no ending.
 
@@ -936,7 +1063,7 @@ In the same account, every statement of the module gets one row that starts with
 
 1. Build with `node tools/build.mjs --site <name> --maps`. Fix every lint error in your file. For each warning, fix it or accept it in the `allow` export with a reason.
 2. Print the players' text with `node tools/dump-text.mjs .build/<name>.json players`. Search it for "you", for a creature named in an area description, and for any word of machinery.
-3. Print the referee's text with `node tools/dump-text.mjs .build/<name>.json referee`. Search it for "by hand", "apply", and "yourself", and check each against [What the game can't do by hand](#what-the-game-cant-do-by-hand). Check that no note paragraph runs past about 80 words.
+3. Print the referee's text with `node tools/dump-text.mjs .build/<name>.json referee`. Search it for "by hand", "apply", and "yourself", and check each against [What the game can't do by hand](#what-the-game-cant-do-by-hand). The print gives each text's word count, and the build warns (`text-length`) when a level's guidance is over 250 words or a paragraph of notes is over 80.
 4. Play the site as a player in a new slot: `node tools/play.mjs <slot> new --party playtest/parties/standard-level-1.json <seed> --adventure .build/<name>.json`. Read every feed line. Use the `ref` verbs only where a prompt tells you to, and count how often.
 5. Run the checker under the lock: `tools/heavy.sh node tools/check.mjs .build/<name>.json --no-maps`. Change nothing between the build and the check, and match the hash the two print.
 6. Run `node tools/flags.mjs` and act on what it prints: a value the adventure uses that no file exports, or a value a file exports that nothing uses.

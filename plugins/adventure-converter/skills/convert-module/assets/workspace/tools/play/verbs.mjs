@@ -5,9 +5,9 @@ import { join, relative, resolve } from 'node:path';
 import { ApiError, describeProblem } from './api.mjs';
 import { createHelp } from './help.mjs';
 import { currentLevel, drawPlayerMap, formatClock, parseDirection, shortestPath } from './geometry.mjs';
-import { buildRound, describeDeclarations, OrderError } from './orders.mjs';
+import { buildRound, describeDeclarations, OrderError, substituteRefused } from './orders.mjs';
 import { createRuntime, takeNewText, TOOL_VERSION, UserError } from './runtime.mjs';
-import { hpChanges as sceneHpChanges, inTheDark, spellLines } from './scene.mjs';
+import { castersWithNothingMemorized, hpChanges as sceneHpChanges, inTheDark, prepareHint, spellLines, travelLines } from './scene.mjs';
 import { computeCounts, computeLedger, formatCounts, formatLedger, occasionCount } from './stats.mjs';
 import { listSlots, openSlot, SLOT_NAME } from './slot.mjs';
 
@@ -224,7 +224,7 @@ export async function verbNew(ctx, slot, rest) {
       url: ctx.client.base,
       seed,
       characterSeeds: made.map((m) => m.seed),
-      party: made.map((m) => ({ name: m.character.name, class_id: m.spec.class_id ?? m.spec.class })),
+      party: made.map((m) => ({ name: m.character.name, class_id: m.spec.class_id ?? m.spec.class, spells: m.spec.spells ?? m.spec.starting_spell_ids ?? [] })),
       feedText: ctx.bxvtt?.ok ? `bxvtt ${ctx.bxvtt.root}` : 'plain',
       created: new Date().toISOString(),
       status: 'active',
@@ -397,6 +397,7 @@ export async function verbBattle(ctx, slot, rest) {
     ctx.out('  battle front="attack g1 close" back="throw oil_flask g1"');
     ctx.out('Orders: attack [group] [close] [with <weapon>] [backstab] | close [group] | advance [group] | hold | retreat | withdraw [swap <member>] | turn | throw <item> [group] | use <item> [target...] | cast <spell> [mode] [target...] [reversed] | hide | {raw json}');
     ctx.out('Add --dry to check the orders with the server without playing the round.');
+    ctx.out('An order the game would refuse is replaced for that member, so one member never sinks the round: an attack that is too far becomes an advance, and anything else becomes a hold. Each replacement is printed. Add --strict to refuse the round instead.');
     return;
   }
   let round;
@@ -406,8 +407,22 @@ export async function verbBattle(ctx, slot, rest) {
     if (error instanceof OrderError) throw new UserError(error.message);
     throw error;
   }
+  const previewPath = `/v1/sessions/${rt.meta.sessionId}/battle-round/preview`;
+  const previewRounds = async (declarations) => (await ctx.client.post(previewPath, { declarations })).rejections ?? {};
+  let substituted = new Set();
+  if (!ctx.options.strict && !ctx.options.dry) {
+    try {
+      const checked = await substituteRefused(round.declarations, view, previewRounds, (list) => ctx.renderer.refusal({ rejections: list }, view).join(' '));
+      round.declarations = checked.declarations;
+      round.notes.push(...checked.notes);
+      substituted = checked.substituted;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      round.notes.push('The server could not check the orders first, so they go as given.');
+    }
+  }
   ctx.out('Orders for this round:');
-  describeDeclarations(round.declarations, view).forEach((l) => ctx.out(l));
+  describeDeclarations(round.declarations, view).forEach((l, i) => ctx.out(substituted.has(round.declarations[i].character_id) ? `${l}  [substituted]` : l));
   round.notes.forEach((n) => ctx.out(`  Note: ${n}`));
   if (ctx.options.dry) {
     const preview = await ctx.client.post(`/v1/sessions/${rt.meta.sessionId}/battle-round/preview`, { declarations: round.declarations });
@@ -491,6 +506,62 @@ export async function verbLight(ctx, slot, rest) {
   const lit = (finalView.supplies?.light_burning_rounds ?? 0) > 0 || finalView.supplies?.light_permanent;
   ctx.out(lit ? `${member.name}'s ${item} is lit after ${attempts} attempt${attempts === 1 ? '' : 's'}.` : `No light after ${attempts} attempt${attempts === 1 ? '' : 's'}. Run light again to keep trying, or check the pack with sheet.`);
   rt.printScene(finalView);
+}
+
+// ---------------------------------------------------------------- prepare
+
+/** Send one command from a helper verb: print a refusal, or log it, print its feed, and return the outcome. */
+async function sendLogged(rt, store, command, ctx) {
+  const sent = await rt.send(command);
+  if (!sent.accepted) {
+    rt.printRefusal(command, sent.outcome, sent.before);
+    return null;
+  }
+  const fresh = takeNewText(store, rt.sceneFor(sent.outcome.view));
+  rt.logPlayer({ command, before: sent.before, outcome: sent.outcome, via: 'prepare', newText: fresh });
+  rt.printFeed({ outcome: sent.outcome, before: sent.before, quietIfEmpty: true });
+  void ctx;
+  return sent.outcome;
+}
+
+export async function verbPrepare(ctx, slot) {
+  const { rt, store, meta } = useSlot(ctx, slot);
+  let view = await rt.getView();
+  ctx.renderer.learn(view);
+  if (!['town', 'exploring'].includes(view.mode)) throw new UserError(`The party is ${view.mode}, and spells are prepared in town or while exploring. Run \`help\` to see what is legal.`);
+  const spec = new Map((meta.party ?? []).map((p) => [p.name, p.spells ?? []]));
+  const casters = (view.party ?? []).filter((m) => !(m.conditions ?? []).includes('dead') && ((m.spell_book ?? []).length > 0 || (m.spell_slots ?? []).some((n) => n > 0)));
+  if (!casters.length) return ctx.out('Nobody in the party casts spells, so there is nothing to prepare.');
+  const picks = casters.map((m) => {
+    const listed = spec.get(m.name) ?? [];
+    const slots = (m.spell_slots ?? [])[0] ?? 1;
+    const ids = listed.length ? listed : Array((m.spell_slots ?? [1])[0] > 0 ? slots : 1).fill((m.spell_book ?? [])[0]).filter(Boolean);
+    return { member: m, ids, from: listed.length ? 'the party file' : 'the first spell in the spell book' };
+  });
+  const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  if (picks.every((p) => p.ids.length && same((p.member.memorized_spells ?? []).map((s) => s.spell_id ?? s), p.ids)) && !ctx.options.force) {
+    return ctx.out('Every caster already has the spells the party file lists memorized, so there is nothing to prepare. Pass --force to prepare again.');
+  }
+  if (casters.some((m) => m.needs_sleep_to_prepare) && !ctx.options.noRest) {
+    ctx.out('A caster needs a night\'s rest before preparing spells, so the party rests a night first (48 turns). Pass --no-rest to skip it.');
+    if (!(await sendLogged(rt, store, { command_type: 'rest', kind: 'night' }, ctx))) return;
+  }
+  let outcome = null;
+  for (const pick of picks) {
+    if (!pick.ids.length) {
+      ctx.out(`${pick.member.name} has no spell to prepare: the party file lists none and the spell book is empty.`);
+      continue;
+    }
+    ctx.out(`${pick.member.name} prepares ${pick.ids.join(', ')} (from ${pick.from}).`);
+    outcome = (await sendLogged(rt, store, { command_type: 'prepare_spells', character_id: pick.member.id, selections: pick.ids.map((spell_id) => ({ spell_id })) }, ctx)) ?? outcome;
+  }
+  view = await rt.getView();
+  ctx.out(`The game clock reads ${formatClock(view.clock_rounds)}. A night's rest and each caster's preparing take game time, so a trip that assumes daylight should leave when the arrival hour suits it.`);
+  if (view.location?.kind === 'town') travelLines(view, store.adventure()).forEach((l) => ctx.out(l));
+  const stillNone = castersWithNothingMemorized(view);
+  if (stillNone.length) ctx.out(`${stillNone.map((m) => m.name).join(' and ')} still ${stillNone.length === 1 ? 'has' : 'have'} nothing memorized. Run \`help prepare_spells\` and send it by hand.`);
+  void outcome;
+  void prepareHint;
 }
 
 // ---------------------------------------------------------------- sheet, journal, help

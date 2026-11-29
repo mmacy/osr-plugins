@@ -88,7 +88,9 @@ const MUD_HOUND = monsterCopy('normal_wolf', {
 | Blindness for a few rounds, a disease that a save ends | Drop it and record it. The engine's blindness is permanent, and its disease allows no save. |
 | A grab, a swallow, an entangling strand | Text for the referee, as `ability(tag, name, prose)`, with no damage for the referee to apply. If it deals damage each round, add an attack to the routine. |
 | A breath, a spit, a ray, or a burst with a Reflex save for half | `abilityFrom('hellhound_3', 'breath_weapon')` with its `params` changed: damage dice, `save: 'breath'`, `save_effect: 'half'`, `targeting: 'single'` for one victim or a `shape` with its size for an area, and `uses_per_day` or `per_round_chance_in_six`. |
-| Regeneration, or a body that rises again unless burned | `abilityFrom('troll', 'regeneration')` with its `params` changed. `per_round` is a whole number, so use the average of a rolled amount. `revive` is the rounds until it rises, and `blocked_by` is what stops it. |
+| Regeneration | `abilityFrom('troll', 'regeneration')` with its `params` changed. `per_round` is the hit points regained at the end of each round, a whole number, so use the average of a rolled amount. `delay_rounds` is the wait after it was last hurt. Probes cover both ([engine-behaviour.md](../engine-behaviour.md#what-the-regeneration-parameters-do)). |
+| A body that rises again unless burned | The ability can't do this at osrlib 2.13.0 (osrlib-python [#508](https://github.com/mmacy/osrlib-python/issues/508)). `revive` is rolled when the monster dies, and it stands with 1 hit point at the end of the round that many less 1 after it fell, so a roll of 1 costs it no turn. `blocked_by` keeps it dead only when damage of that element alone has reached its full hit points. A body that is down can't be attacked, so nobody can burn it. A lone one stays dead, because the fight ends. Leave `revive` out. Let the creature die, and bring it back with a trigger or the referee's spawn, guarded by a flag the referee sets when the party burns the remains. |
+| A creature that gets up as a troll does | Keep `revive`, with a die whose lowest roll is 2, such as `1d2+1`, so that every fall costs it a turn. Count the fire the party can deal against its full hit points. |
 | A spell-like power, or a spell check bonus | Follow the method for a creature that casts. |
 | A burst when it dies | Drop the damage and keep the description. A template has no field for it, and the referee can't deal damage. |
 | A critical hit range or table, infravision, a keen nose | Drop it. |
@@ -125,6 +127,7 @@ Drop each of these as the method says, and keep the fiction of a room that depen
 | The mechanic | Where a module uses it | What to do |
 | --- | --- | --- |
 | Luck checks, and Luck spent to change a roll | "The character with the lowest Luck is struck first." "A Luck check avoids the blade." | Who is struck is the first in marching order, which the engine uses, or the referee's choice. A check that avoids harm becomes a trap, whose 2 in 6 chance to spring stands in for it. |
+| Luck given up for good as a price | "A character who burns 3 points of Luck opens the seal." | The method's paragraph on a price paid in something B/X lacks, under "Mechanics with no place in B/X". |
 | Critical hit and fumble tables | A creature's line, a weapon's description | Drop. |
 | A warrior's stunts and the die that pays for them | "A warrior may topple the idol with a deed." | Text for the referee, as something a strong character can do. |
 | Spell checks, spell failure, lasting corruption, power bought with ability scores, each caster's quirk for each spell | A scroll's check to cast, an altar that taints its user | A scroll is the engine's scroll. A taint is description and a line in the journal. Nothing can change a character's body or scores. |
@@ -148,6 +151,7 @@ An invented example: a level 1 module has 10 encounters, which is about 20 point
 
 These statements come from memory of the rulebook and were not confirmed against an open text on 2026-11-28. Check each before a row of the sheet depends on it.
 
+- Every row of [Special properties](#special-properties) that sets an ability's `params`, apart from the three on regeneration, which probes cover. Each was accepted by the server at osrlib 2.13.0 and none was fought.
 - The stat line's layout and the meaning of each abbreviation. One fan-made bestiary matched the layout above, and no publisher's text was read.
 - What an electrum and a platinum piece are worth.
 - How the game checks morale. The line has no morale figure, and from memory the judge rolls a Willpower save for the creature.

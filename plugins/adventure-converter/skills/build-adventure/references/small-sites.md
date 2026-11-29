@@ -56,9 +56,9 @@ Make one small level. A level of 7 by 7 to 14 by 9 cells is enough.
 1. **The entrance area** is where the trail arrives. Two to four cells.
 2. **One or two approach areas** lie between the entrance and the place: a path, a yard, a bank, the edge of a clearing. Two or three cells each. They exist to hold the first sight and to give the walk some text. Keep the walk short: three to six moves from the entrance to the place.
 3. **The place itself** is an area for each thing the paragraph names. A hut the party enters is an area. A pool in a clearing is an area inside another.
-4. **A keyed creature that doesn't attack at once gets a one-cell area**, because its encounter opens again on every step inside its area until it is resolved. The lint rule `reopening-encounter` refuses a larger one.
+4. **A keyed creature that doesn't attack at once gets a one-cell area**, because its encounter opens again on every step inside its area until it is resolved. The lint rule `reopening-encounter` refuses a larger one. A one-cell area also narrows the fight to two characters side by side, so where the module's fight is in the open, see "Draw the map" in the skill.
 5. **A thing to find gets a one-cell area.** bxvtt 0.7.0 lists a feature from every cell of its area, so a larger area doesn't say where the thing is. A cache has a `cell` only when its area is one cell (lint rule `cache-cell`).
-6. **A hidden or earned place** is a cell of its own beyond the main place: behind a gated passage, a secret door (`hiddenSpace` builds one), or a plain door whose gate describes the work of reaching it.
+6. **A hidden or earned place** is a cell of its own beyond the main place, never beyond a trapped cell: behind a gated passage, a secret door (`hiddenSpace` builds one), or a plain door whose gate describes the work of reaching it.
 7. **A side room** is worth its cells when it holds a clue. A place the party can look into before it commits is the cheapest real choice a small site can offer.
 8. **No bare cells.** Every cell the party can stand on is in an area with text.
 
@@ -115,7 +115,7 @@ Every fact the paragraph tells only the referee needs a trace the players can fi
    - A journal entry on the creature's defeat, for what is seen at close quarters. Word it so it is true whether the creature was slain or driven off.
    - A journal entry on the trigger that ends the encounter another way, for what that ending shows.
 5. Keep to the additions policy: the detail reveals only what the module states or plainly implies, and it adds no treasure, monster, or rule.
-6. Mark it in a feature's `referee_notes`, and in the level guidance's last part, as the conversion's.
+6. Mark it as the conversion's in the `referee_notes` of the feature that carries it, or in the `fired` text of its trigger, and list it in the account. Level guidance holds no list of additions.
 
 A clue that is found before the encounter gives the players something to act on. A clue that is found after it gives the encounter a meaning. A small site usually wants one of each.
 

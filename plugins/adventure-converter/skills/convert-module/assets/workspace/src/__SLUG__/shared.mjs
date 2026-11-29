@@ -16,10 +16,14 @@ export * from '../../tools/lib.mjs';
 // ---------------------------------------------------------------------------------------------
 
 // Each dungeon that has a scenario quest: its id, the value of the scenario flag that starts the
-// quest, and the dungeon's name as a referee reads it in a sentence. No value has an underscore.
-// Add a line when a site gets a scenario quest. Read a value with scenarioValue(dungeonId).
+// quest, the dungeon's name as a referee reads it in a sentence, and the site file that builds it.
+// No value has an underscore. Add a line when a part is given a scenario quest, before its site
+// exists: an entry whose `site` is not in SITES (index.mjs) is left out of the adventure and its
+// flag lists until that site joins. Read a value with scenarioValue(dungeonId).
+// The first line belongs to the example site. Leave it: sites/example.mjs stays in the workspace
+// as the model builders copy, and it goes on building alone with `--site example`.
 export const SCENARIOS = {
-  chandlery: { value: 'chandlery', name: 'the old chandlery' },
+  chandlery: { value: 'chandlery', name: 'the old chandlery', site: 'example' },
 };
 
 // Default fees, in gold pieces, for a quest whose patron pays and whose module names no sum. They
@@ -108,6 +112,12 @@ export function roller(seedText) {
   };
   return random;
 }
+
+// Dice the module leaves to the table, such as "3d6 sp" or "1d6 x 5 sp" in a room's key, rolled
+// once when the adventure is built: rolled('mill.till', '1d6x5'). Use a different key for each
+// roll. For coins, wrap the result so the treasure factor applies:
+// coins: stated({ sp: rolled('mill.till', '3d6') }).
+export const rolled = (key, notation) => roller(key).roll(notation);
 
 // One die, rolled once when the adventure is built: builtRoll('mill.cat', 100).
 export const builtRoll = (key, sides) => roller(key).die(sides);
@@ -404,8 +414,15 @@ const scaled = (amount) => (TREASURE_FACTOR === 1 ? amount : Math.max(1, Math.ro
 export const stated = (amounts) => Object.fromEntries(Object.entries(amounts).map(([metal, n]) => [metal, scaled(n)]));
 
 // A valuable of a value the module states: statedValuable('jewellery', 'Silver thimble', 30).
-export const statedValuable = (kind, name, value_gp, weight_coins = kind === 'gem' ? 1 : 10, phrase = undefined) =>
-  lib.valuable(kind, name, scaled(value_gp), weight_coins, phrase);
+// The format has two kinds, 'gem' and 'jewellery'. Anything else worth money that isn't a coin or
+// a gem, such as an art object, a bale of cloth, or a bar of metal, is 'jewellery' with a name
+// that says what it is. Ten coins weigh a pound.
+export function statedValuable(kind, name, value_gp, weight_coins = kind === 'gem' ? 1 : 10, phrase = undefined) {
+  if (kind !== 'gem' && kind !== 'jewellery') {
+    throw new Error(`statedValuable: the kind "${kind}" is not one the format has. Use 'gem' for a gem and 'jewellery' for anything else worth money, such as an art object or trade goods, and say what it is in the name.`);
+  }
+  return lib.valuable(kind, name, scaled(value_gp), weight_coins, phrase);
+}
 
 // Gems the module leaves unvalued: gems('mill.sack', 3) returns three valuables, each valued on
 // GEM_TABLE. Pass names to name them, in order. An unnamed gem reads "a gem" to the players.
@@ -483,6 +500,9 @@ export function flag(key, values, { owner = null } = {}) {
       once: spec.once ?? false,
       owner,
       group: spec.group ?? null,
+      // The site file this value belongs to, when it is declared outside that file. The build
+      // leaves the value out while the site is not in SITES.
+      site: spec.site ?? null,
     };
   });
   const checked = (value) => {
@@ -815,6 +835,7 @@ export const FLAGS = {
           meaning: `The scenario quest of ${scenarioName(dungeonId)} starts, and the players read the patron's offer.`,
           when: 'a patron offers the work in town, or the party first arrives at the site unasked',
           once: true,
+          site: typeof SCENARIOS[dungeonId] === 'object' ? (SCENARIOS[dungeonId].site ?? null) : null,
         },
       ]),
     ),
@@ -846,11 +867,16 @@ export const scenarioOffered = (dungeonId) => clause(FLAGS.scenario.whenSet(scen
 // Pass the quest by the name a referee sees, because an app lists every site's triggers together:
 // scenarioOnArrival(D, { quest: 'Clear the old mill' }). The place is the dungeon's name in
 // SCENARIOS unless you pass `place`.
-export function scenarioOnArrival(dungeonId, { place = scenarioName(dungeonId), quest = "this site's scenario quest" } = {}) {
+// This trigger starts the quest, so its text is where a referee reads what belongs to the quest and
+// not to a place: pass `fee` (a kind from FEES) and `payer` ('a guild') to add the note on a default
+// fee, and `more` for anything else, such as how to complete an objective by hand. A level's
+// guidance is no place for either, because it is not on screen in town, where the quest is paid.
+export function scenarioOnArrival(dungeonId, { place = scenarioName(dungeonId), quest = "this site's scenario quest", fee: feeKind = null, payer = null, more = '' } = {}) {
   const value = scenarioValue(dungeonId);
+  const note = feeKind ? ` ${feeNote(feeKind, payer ?? 'this kind of patron')}` : '';
   return trigger(`${dungeonId}_scenario_on_arrival`, dungeonEntered(dungeonId), {
     consequences: [FLAGS.scenario.set(value)],
-    fired: `When the party first arrives at ${place}, the game sets the flag ${FLAGS.scenario} to ${value}, which starts ${quest.startsWith('this ') ? quest : `the quest ${quest}`} if a patron hasn't already offered it in town.`,
+    fired: `When the party first arrives at ${place}, the game sets the flag ${FLAGS.scenario} to ${value}, which starts ${quest.startsWith('this ') ? quest : `the quest ${quest}`} if a patron hasn't already offered it in town.${note}${more ? ` ${more}` : ''}`,
   });
 }
 
@@ -865,7 +891,8 @@ export function fee(kind) {
   return grantCoins({ gp: FEES[kind] });
 }
 
-// A sentence for the referee about a default fee, to put in the site's guidance.
+// A sentence for the referee about a default fee. scenarioOnArrival adds it to the text of the
+// trigger that starts the quest when you pass `fee`.
 export const feeNote = (kind, who) =>
   `The quest pays ${FEES[kind]} gp when it completes. The module names no fee, so that amount is this conversion's default for ${who}, and you can pay more or less with Give or take coins.`;
 

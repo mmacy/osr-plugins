@@ -137,6 +137,7 @@ Third edition and the first edition of Pathfinder share the layout (a challenge 
 
 ## Not verified
 
+- Every row of the conversion table that sets an ability's `params` was accepted by the server at osrlib 2.13.0 and none was fought.
 - The rules above for hit points, armour class, and damage are this conversion's, fitted on 2026-11-28 to creatures that both games have. Dividing hit points by 12 lands within one hit die for most humanoids, undead, and giants. It gives beasts two or three hit dice too few, and it gives a creature with few hit dice and one deadly power too many. That is why steps 1 and 3 of the method come first.
 - The fit was not tested above 100 hit points, where fifth edition's totals grow faster than B/X hit dice do.
 - The rule for third edition comes from memory of its bestiary.

@@ -1,6 +1,6 @@
 # Rule systems
 
-Read this when the module isn't written for the 1981 B/X rules, or when it prints a number that doesn't mean what B/X means by it. The lead reads it at the survey phase and fills in `ref/RULE-SYSTEM.md`. Every builder and auditor then works from that sheet, and returns here for the method behind a row.
+Read this when the module isn't written for the 1981 B/X rules, or when it prints a number that doesn't mean what B/X means by it. The lead reads it at the survey phase and fills in `ref/RULE-SYSTEM.md`, which takes minutes for a B/X relative and about half an hour for a short module from another family. Every builder and auditor then works from that sheet, and returns here for the method behind a row.
 
 Contents:
 
@@ -17,7 +17,7 @@ Contents:
 - [Mechanics with no place in B/X](#mechanics-with-no-place-in-bx)
 - [The record](#the-record)
 
-Every fact about the engine here was observed at osrlib 2.13.0 and bxapi 0.4.0 on 2026-11-28, by validating documents against a running server and by reading the engine's source. Test a fact before you rely on it at a later version. As of that date this method has not been run end to end on a module from outside the B/X family. Treat each default as a starting point, and confirm it in the pilot.
+Every fact about the engine here was observed at osrlib 2.13.0 and bxapi 0.4.0 on 2026-11-28, by validating documents against a running server and by reading the engine's source. That is weaker than play: a row that sets an ability's `params` was accepted by the server and never fought, unless it says "played". Fight a restated ability once with `node tools/play.mjs` before you put its rule on the sheet, and test any fact before you rely on it at a later version. As of that date this method has not been run end to end on a module from outside the B/X family. Treat each default as a starting point, and confirm it in the pilot.
 
 ## The principle
 
@@ -44,7 +44,7 @@ Three rules follow, and they settle most questions:
 5. Note the level statement and the party size.
 6. Look for rules the module states for itself: a sidebar, an appendix of new rules, or a pointer to the author's own rulebook. Ask the owner for any book the module depends on, and extract the pages you need into `ref/`.
 7. Write the evidence on the sheet. When the cover and the stat blocks disagree, the stat blocks win, because a module can be sold as compatible with several games.
-8. If the module borrows a family's stat layout and names no game, use that family's file for the stat line only. Keep the module's level numbers, read its own rules box for everything else, and ask the owner which game it is for.
+8. If the module borrows a family's stat layout and names no game, use that family's file for the stat line only. Keep the module's level numbers, read its own rules box for everything else, and ask the owner which game it is for. If the owner doesn't know, record it as a house system, mark every source band "read", and go on: the question doesn't block the pilot.
 
 | What you see | System | Read |
 | --- | --- | --- |
@@ -226,9 +226,9 @@ Map by effect, against `ref/catalogs/spells.json` and `ref/catalogs/magic-items.
 
 Do these in order, once, at the survey phase, and write each result on the sheet.
 
-1. **Find the money standard.** It is the coin in which the source's equipment list prices a sword and a week's food. B/X prices them in gold pieces. If the source prices them in silver, one of its silver pieces becomes one gold piece, and every other coin moves with it. The town's shop sells the engine's equipment at the engine's prices, so a module's price list is description only.
-2. **Convert coin by value.** Work out each pile's value in the source's standard coin, then express it in B/X coins at the rates in `srd/Wealth.md`. Keep the metal the module names where the value allows, because players read it. Check the source's own exchange table. A platinum piece is worth 5 gold in B/X and 10 or more in some games. Place every stated amount of coin with `stated({ gp: 40 })`, so that the factor in step 6 applies.
-3. **Convert anything that isn't coin.** A gem, a jewel, an art object, or a bale of trade goods becomes a named valuable, made with `statedValuable`, with a value in gold pieces and a weight in coins. Ten coins weigh a pound.
+1. **Find the money standard.** It is the coin in which the source's equipment list prices a sword and a week's food. B/X prices them in gold pieces. On a silver standard the count stays and the metal moves up one step: 18 sp becomes 18 gp, and 18 cp becomes 18 sp. That keeps both the value and the weight of what the party carries. Text that players read then names the metal the game shows, or says "coins". The town's shop sells the engine's equipment at the engine's prices, so a module's price list is description only.
+2. **Convert coin by value.** For a coin that step 1 didn't settle, work out its value in the source's standard coin, then express it in B/X coins at the rates in `srd/Wealth.md`. On a gold standard, keep the metal the module names where the value allows, because players read it. Check the source's own exchange table. A platinum piece is worth 5 gold in B/X and 10 or more in some games. Place every stated amount of coin with `stated({ gp: 40 })`, so that the factor in step 6 applies.
+3. **Convert anything that isn't coin.** A gem, a jewel, an art object, or a bale of trade goods becomes a named valuable, made with `statedValuable`, with a value in gold pieces and a weight in coins. Its kind is `'gem'` or `'jewellery'`, the only two the format has, so anything that isn't a gem is `'jewellery'` whatever it is made of. Ten coins weigh a pound.
 4. **Convert a unit that isn't a number.** If the source counts treasure in containers, loads, or ranks, write the source's table for the unit once, in `COIN_UNITS` in `src/<slug>/shared.mjs`, and place each pile with `hold(key, piles)`, which rolls it at build time from a seed. Give each cache a key of its own, so that every build produces the same figures. A unit that `COIN_UNITS` can't express gets a helper of its own beside `hold`, on the same `roller`. Never convert a unit by hand in a site file.
 5. **Check the pace.** Add up the value of all the treasure after steps 1 to 4. Divide by the size of the target party. Compare the result with the experience a fighter needs to gain the levels the module says the adventure covers, from `ref/catalogs/classes.json`. `srd/Awarding_XP.md` says how B/X shares treasure and monster experience.
 6. **Decide the factor.** If the share is between half and twice the need, the factor is 1. Outside that band, and only when the cause is the rule system, choose one round factor (2, 5, 10, or a tenth, a fifth, a half) that brings the share near the need. Set it as `TREASURE_FACTOR` in `shared.mjs`, which every treasure helper applies. Write the factor and the arithmetic on the sheet.
@@ -251,7 +251,7 @@ An award never raises a character more than one level, and the rest of it is los
 | A speed per round | See the movement row under [Restate each field](#restate-each-field). |
 | Its own light sources and night vision | The engine's. A torch or a lantern lights 30 feet, and a torch burns for 6 turns. Don't convert a radius or a burn time. Every level is dark at osrlib 2.13.0, so daylight and a place the module lights are description only ([engine-behaviour.md](engine-behaviour.md)). |
 | Weight in pounds, slots, or "items" | Coins of weight. Ten coins weigh a pound. Give a bulky treasure its honest weight, because carrying it out is part of the game. |
-| A day's travel, a watch | `travel_turns`, at 144 turns to a day. |
+| A day's travel or a day's march | `travel_turns` is time on the game's clock. A day's travel is 144 turns, the march and the night's camp, so that a party that leaves at dawn arrives at dawn. Use the hours walked, at 6 turns to the hour, only when the module says the party arrives the same day. The lead works out the hour of arrival for a party that leaves at 06:00 and checks it against what the site expects on a first visit. |
 
 ## Morale, reaction, and alignment
 
@@ -280,6 +280,8 @@ For each one the module uses:
 2. If no room depends on it, drop it. The engine's own procedure replaces it without comment.
 3. If a room depends on it, keep the fiction and give the room a B/X consequence that the game or the referee's panel can deliver: an item, a flag, a line in the journal, a quest objective, treasure. If there is none, keep the room as description and say in the referee's notes what the source did there.
 4. List it under dropped mechanics on the sheet, with every place it appears.
+
+**A price paid in something B/X lacks.** Some rooms are solved by giving up a point of luck, a memory, or a year of life for good, and the price is the room's point. A flag can record the result, but the price needs something the game can take. A gate with `consumes: true` takes an item each time its door is opened ([engine-behaviour.md](engine-behaviour.md) says what that does to a door that swings shut). The referee can take an item, take coins in the exact denominations a character carries, remove a character from the party, and advance the clock. Nothing can lower an ability score, hit points, a level, or experience. So restate the price as an item or treasure the party must give up, of a weight to the party that matches the source's, and keep any discount the module offers. Say in the referee's text that the price is the conversion's, list it in the account, and ask the owner.
 
 ## The record
 

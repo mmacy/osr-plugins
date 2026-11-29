@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { doorWords } from './lib.mjs';
-import { monsterUses } from './lint.mjs';
+import { measure, monsterUses } from './lint.mjs';
 import { feedSentence, strings } from './text.mjs';
 import { ROOT, at, cli, fail, shown } from './workspace.mjs';
 
@@ -90,13 +90,22 @@ function tagString(entry) {
 
 const all = strings(doc).filter(keepString);
 
+// The word count of a string against the house style's limit for its element. Guidance, notes, and
+// trigger text always show their count. Other strings show it only when they are over the limit.
+function sizeOf(entry, always = false) {
+  const size = measure(entry, doc);
+  if (!size || (!always && size.count <= size.limit)) return '';
+  const what = size.element === 'referee notes, each paragraph' ? `longest paragraph ${size.count} words` : `${size.count} words`;
+  return `, ${what}${size.count > size.limit ? `, OVER THE LIMIT OF ${size.limit}` : ''}`;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The players' half.
 
 function playersHalf() {
   const out = [];
   for (const entry of all.filter((e) => e.who === 'players')) {
-    out.push(line(`${tagString(entry)}${entry.label}`, entry.text));
+    out.push(line(`${tagString(entry)}${entry.label}${sizeOf(entry)}`, entry.text));
     if (entry.path.endsWith('.areas[].name')) {
       out.push(line(`${tagString(entry)}${entry.label}, in the feed's sentence`, feedSentence(entry.text)));
     }
@@ -185,7 +194,9 @@ function refereeHalf() {
   const out = [];
   const notes = new Map();
   for (const entry of all.filter((e) => e.who === 'referee')) notes.set(entry.label, entry);
-  const text = (label, owner) => (notes.has(label) ? [line(`${owner}${label}`, notes.get(label).text)] : []);
+  // Guidance and notes have length limits in the house style, so their labels carry a word count.
+  const lengthOf = (entry) => sizeOf(entry, true);
+  const text = (label, owner) => (notes.has(label) ? [line(`${owner}${label}${lengthOf(notes.get(label))}`, notes.get(label).text)] : []);
 
   // How many of each template the keyed encounters hold, for the triggers that watch a defeat.
   const keyed = {};

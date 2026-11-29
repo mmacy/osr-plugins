@@ -7,18 +7,18 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createClient } from './api.mjs';
+import { ApiError, createClient, describeProblem } from './api.mjs';
 import { battleView, makeView, tinyAdventure } from './fixtures.mjs';
 import { clockParts, edgeState, formatClock, formatClockAfterTurns, nearbyCells, shortestPath } from './geometry.mjs';
 import { exampleBody, typeText } from './help.mjs';
-import { buildRound, describeDeclarations, OrderError, parseOrder } from './orders.mjs';
+import { buildRound, describeDeclarations, OrderError, parseOrder, substituteRefused } from './orders.mjs';
 import { createRenderer, nameIds, namesFromView, plainLines, plainRejection, resolveBxvtt, runBridge } from './feed.mjs';
 import { cutAtMarker } from './runtime.mjs';
-import { buildScene, NEARBY_STEPS, renderScene } from './scene.mjs';
+import { buildScene, castersWithNothingMemorized, NEARBY_STEPS, prepareHint, renderScene } from './scene.mjs';
 import { openSlot } from './slot.mjs';
 import { findAdventureFile } from './verbs.mjs';
 import { computeCounts, computeLedger, endingName, formatCounts, formatLedger, occasionCount, occasions } from './stats.mjs';
-import { parseArgs, run, USAGE } from './cli.mjs';
+import { DEFAULT_URL, parseArgs, resolveServerUrl, run, USAGE, workspaceRoot } from './cli.mjs';
 
 const results = { ok: 0, failed: 0, skipped: 0 };
 const failures = [];
@@ -257,6 +257,97 @@ async function logicTests() {
     assert.equal(lines[0].text, 'Pip gets brass key and coil of rope.');
   });
 
+  await test('battle: an order the game would refuse is replaced for that member, visibly, and the round is still one call', async () => {
+    const view = battleView();
+    const { declarations } = buildRound(['attack g1 close', 'Pip=cast sleep g1'], view);
+    const calls = [];
+    const preview = async (decls) => {
+      calls.push(decls);
+      const out = {};
+      for (const d of decls) {
+        out[d.character_id] = [];
+        if (d.character_id === 'character-0001' && d.action === 'attack') out[d.character_id] = [{ code: 'combat.attack.out_of_reach', params: { character: 'character-0001', distance: 27 } }];
+        if (d.character_id === 'character-0002' && d.action === 'cast') out[d.character_id] = [{ code: 'battle.declaration.not_in_front_rank', params: { character: 'character-0002' } }];
+        if (d.character_id === 'character-0003' && d.action === 'attack') out[d.character_id] = [{ code: 'battle.declaration.not_in_front_rank', params: { character: 'character-0003' } }];
+      }
+      return out;
+    };
+    const say = (list) => plainRejection(list[0], namesFromView(view));
+    const result = await substituteRefused(declarations, view, preview, say);
+    const by = Object.fromEntries(result.declarations.map((d) => [d.character_id, d]));
+    assert.deepEqual(by['character-0001'], { character_id: 'character-0001', action: 'move', move: 'close', target_group_id: 'group-0001' }, 'too far: advance');
+    assert.equal(by['character-0002'].action, 'hold', 'any other refusal: hold');
+    assert.equal(by['character-0003'].action, 'hold');
+    assert.equal(result.notes.length, 3);
+    assert.match(result.notes[0], /Wren's order \(close and attack at group-0001 .*\) can't be carried out: Wren is 27 feet from the target, too far to attack in melee\. Wren advances instead\./);
+    assert.match(result.notes[1], /Pip holds instead\./);
+    assert.deepEqual([...result.substituted].sort(), ['character-0001', 'character-0002', 'character-0003']);
+    assert.ok(calls.length >= 2 && calls.length <= 3, 'the preview is asked again after a substitution, a bounded number of times');
+    const clean = await substituteRefused(declarations, view, async () => ({}), say);
+    assert.deepEqual(clean.declarations, declarations);
+    assert.equal(clean.notes.length, 0);
+  });
+
+  await test('a missing required field of a command is reported in words, without the path or status', () => {
+    const missing = new ApiError('x', {
+      status: 422,
+      method: 'POST',
+      path: '/v1/sessions/ses_x/commands?include=view&visibility=referee',
+      problem: { code: 'validation_error', detail: 'The request failed validation.', errors: [{ loc: ['body', 'parley', 'character_id'], msg: 'Field required', type: 'missing' }] },
+    });
+    const text = describeProblem(missing);
+    assert.match(text, /^The command parley needs character_id\./);
+    assert.ok(!/422|\/v1\/|body\./.test(text), text);
+    assert.match(text, /help parley/);
+    const two = new ApiError('x', { status: 422, method: 'POST', path: '/v1/sessions/s/commands', problem: { code: 'validation_error', errors: [{ loc: ['body', 'give_items', 'character_id'], msg: 'Field required', type: 'missing' }, { loc: ['body', 'give_items', 'recipient_id'], msg: 'Field required', type: 'missing' }] } });
+    assert.match(describeProblem(two), /The command give_items needs character_id and recipient_id\./);
+  });
+
+  await test('the server address comes from --url, $BXAPI_URL, workspace.json, then the default with a warning', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'play-url-'));
+    try {
+      const none = resolveServerUrl({}, root, {});
+      assert.equal(none.url, DEFAULT_URL);
+      assert.equal(none.source, 'default');
+      assert.match(none.warning, /^Warning: no --url, no \$BXAPI_URL, and no bxapi_url in workspace\.json, so this uses the default http:\/\/127\.0\.0\.1:8651/);
+      writeFileSync(join(root, 'workspace.json'), JSON.stringify({ slug: 'x', bxapi_url: 'http://127.0.0.1:4242' }));
+      assert.deepEqual(resolveServerUrl({}, root, {}), { url: 'http://127.0.0.1:4242', source: 'workspace.json' });
+      assert.equal(resolveServerUrl({}, root, { BXAPI_URL: 'http://env:1' }).url, 'http://env:1');
+      assert.equal(resolveServerUrl({ url: 'http://flag:2' }, root, { BXAPI_URL: 'http://env:1' }).url, 'http://flag:2');
+      writeFileSync(join(root, 'workspace.json'), '{ not json');
+      assert.equal(resolveServerUrl({}, root, {}).source, 'default', 'an unreadable record is the same as none');
+      // The warning prints once, on the first request, and only when the default is used.
+      const saved = globalThis.fetch;
+      globalThis.fetch = async () => ({ ok: true, text: async () => '{}' });
+      try {
+        const printed = [];
+        const client = createClient(DEFAULT_URL, { onFirstUse: () => printed.push('warned') });
+        await client.get('/a');
+        await client.get('/b');
+        assert.deepEqual(printed, ['warned']);
+      } finally {
+        globalThis.fetch = saved;
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  await test('casters with nothing memorized are named, with the commands that fix it', () => {
+    const view = makeView({ cells: [[0, 0]], position: [0, 0] });
+    view.party.push({ id: 'character-0002', name: 'Pip', class_name: 'Magic-User', level: 1, current_hp: 3, max_hp: 3, armour_class: 9, conditions: [], memorized_spells: [], spell_book: ['sleep'], spell_slots: [1], inventory: { purse: {} } });
+    view.clock_rounds = 0;
+    assert.deepEqual(castersWithNothingMemorized(view).map((m) => m.name), ['Pip']);
+    const lines = prepareHint(view).join('\n');
+    assert.match(lines, /Pip has nothing memorized/);
+    assert.match(lines, /Run `prepare`/);
+    assert.match(lines, /"command_type":"rest","kind":"night"/);
+    assert.match(lines, /"character_id":"character-0002","selections":\[\{"spell_id":"sleep"\}\]/);
+    assert.match(lines, /Day 1, 08:00/);
+    view.party[1].memorized_spells = [{ spell_id: 'sleep' }];
+    assert.deepEqual(prepareHint(view), []);
+  });
+
   await test('one call builds one round: the round is a single resolve_battle_round command', () => {
     const view = battleView();
     const { declarations } = buildRound(['attack g1'], view);
@@ -442,7 +533,7 @@ async function logicTests() {
     assert.equal(lines[3].text, 'goblin 1 trips.');
     assert.equal(plainLines(events, [], names, { only: 'player' }).length, 3);
     assert.equal(nameIds('group-0001 and group-0002', names), 'goblins and wolves');
-    assert.match(plainRejection({ code: 'combat.attack.out_of_reach', params: { character: 'character-0001', distance: 25 } }, names), /combat attack out of reach \(character Wren, distance 25\)/);
+    assert.match(plainRejection({ code: 'combat.attack.out_of_reach', params: { character: 'character-0001', distance: 25 } }, names), /Wren is 25 feet from the target, too far to attack in melee\./);
   });
 
   await test('help reads the server schema: types, examples, nested types', () => {
@@ -516,7 +607,7 @@ async function bxvttTests(options) {
 // ---------------------------------------------------------------- online
 
 async function onlineTest(options) {
-  const url = options.url ?? process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
+  const url = resolveServerUrl(options, workspaceRoot(options)).url;
   let meta;
   try {
     meta = await createClient(url).get('/v1/meta');
@@ -558,6 +649,22 @@ async function onlineTest(options) {
       assert.match(text, /Adventure tiny\.json \(sha256/);
       assert.ok(!text.includes(root), 'the adventure file is shown relative to the workspace root');
       assert.match(text, /The Old Cellar \[dungeon_id cellar\]: 2 turns; if the party left now it would arrive Day 1, 00:20/);
+      assert.match(text, /Pip has nothing memorized/);
+      assert.match(text, /Run `prepare`/);
+    });
+    await test('online: prepare rests a night, memorizes the casters\' spells from the party file, and prints the clock; a second run does nothing', async () => {
+      const text = await play(name, 'prepare');
+      assert.match(text, /rests a night first/);
+      assert.match(text, /Pip prepares sleep \(from the party file\)/);
+      assert.match(text, /The game clock reads Day 1, 09:00\./);
+      assert.match(text, /The Old Cellar \[dungeon_id cellar\]: 2 turns; if the party left now it would arrive Day 1, 09:20/);
+      const again = await play(name, 'prepare');
+      assert.match(again, /already has the spells the party file lists/);
+      const sheet = await play(name, 'sheet', 'Pip');
+      assert.match(sheet, /memorized \["sleep"\]/);
+    });
+    await test('online: a command with a missing field is refused in words', async () => {
+      await assert.rejects(play(name, 'do', '{"command_type":"enter_dungeon"}'), (e) => /^The command enter_dungeon needs dungeon_id\./.test(describeProblem(e)));
     });
     await test('online: a second new in the same slot is refused', async () => {
       await assert.rejects(play(name, 'new', party, '4'), /already has a game/);
@@ -601,6 +708,14 @@ async function onlineTest(options) {
       assert.match(walked, /Stopped after \d+ of \d+ steps?: /);
       await assert.rejects(play(name, 'battle', 'attack g1'), /engage_battle/);
       await play(name, 'do', '{"command_type":"engage_battle"}', '--brief');
+      const strict = await play(name, 'battle', 'attack g1', '--strict', '--brief');
+      assert.match(strict, /REFUSED/);
+      assert.match(strict, /No round was played/);
+      assert.ok(!/Round \d+ begins/.test(strict), 'a strict refusal plays nothing');
+      const swapped = await play(name, 'battle', 'attack g1', '--brief');
+      assert.match(swapped, /can't be carried out: .*too far to attack in melee\. \w+ advances instead\./);
+      assert.match(swapped, /\[substituted\]/);
+      assert.equal((swapped.match(/Round \d+ begins\./g) ?? []).length, 1, 'substitution still plays one round');
       for (let i = 0; i < 2; i += 1) {
         const text = await play(name, 'battle', 'hold', 'Wren=attack g1 close', '--brief');
         assert.equal((text.match(/Round \d+ begins\./g) ?? []).length, 1, 'one round for each call');

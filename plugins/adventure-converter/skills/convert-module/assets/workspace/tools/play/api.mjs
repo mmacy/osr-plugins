@@ -11,11 +11,26 @@ export class ApiError extends Error {
   }
 }
 
+const fieldOf = (loc) => (loc ?? []).filter((part) => typeof part === 'string').slice(-1)[0] ?? 'the request';
+
 /** Explain an HTTP problem document in a sentence or two, with the next step. */
 export function describeProblem(error) {
   const p = error.problem;
   if (error.status === undefined) return error.message;
   if (p && typeof p === 'object') {
+    // A command that fails validation: say what is missing or wrong in words, with no request path or status code.
+    if (p.code === 'validation_error' && Array.isArray(p.errors) && p.errors.length && /\/commands/.test(error.path ?? '')) {
+      const first = p.errors[0].loc ?? [];
+      const type = first[0] === 'body' && first.length >= 3 ? first[1] : null;
+      const missing = p.errors.filter((e) => e.type === 'missing' || /^Field required/i.test(e.msg ?? '')).map((e) => fieldOf(e.loc));
+      const wrong = p.errors.filter((e) => !(e.type === 'missing' || /^Field required/i.test(e.msg ?? '')));
+      const name = type ? `The command ${type}` : 'The command';
+      const parts = [];
+      if (missing.length) parts.push(`${name} needs ${missing.join(' and ')}.`);
+      for (const e of wrong.slice(0, 4)) parts.push(`${name}: ${fieldOf(e.loc)}: ${e.msg}`);
+      parts.push(`Next: \`help ${type ?? '<command_type>'}\` lists each field and what it takes.`);
+      return parts.join('\n');
+    }
     const parts = [`The server refused ${error.method} ${error.path} (${error.status} ${p.code ?? ''}): ${p.detail ?? ''}`.trim()];
     if (Array.isArray(p.errors) && p.errors.length) {
       parts.push(...p.errors.slice(0, 5).map((e) => `  ${(e.loc ?? []).join('.')}: ${e.msg}`));
@@ -30,9 +45,14 @@ export function describeProblem(error) {
   return `The server refused ${error.method} ${error.path} (${error.status}): ${String(error.problem).slice(0, 400)}`;
 }
 
-export function createClient(baseUrl) {
+export function createClient(baseUrl, { onFirstUse } = {}) {
   const base = baseUrl.replace(/\/+$/, '');
+  let used = false;
   async function request(method, path, body) {
+    if (!used) {
+      used = true;
+      onFirstUse?.(base);
+    }
     let response;
     try {
       response = await fetch(base + path, {

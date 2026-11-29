@@ -119,7 +119,7 @@ A small-press module often plays by its author's variant. Each variant rule gets
 | The module's rule | What to do |
 | --- | --- |
 | Treasure counted in containers, loads, or ranks | Get the author's table, put it in `COIN_UNITS`, and place each pile with `hold`, as the method says. |
-| A silver standard | One of the module's silver pieces becomes one gold piece. Convert every price, fee, and hoard once. |
+| A silver standard | The count stays and the metal moves up one step, as the method's first treasure step says. Convert every fee and hoard once. |
 | Experience for something other than treasure and monsters | Restate it as a quest reward with `award_xp`, or drop it. Ask the owner. |
 | Death, dying, and wounds at 0 hit points | The engine's rule applies. Drop it, and record it. |
 | Shields that break, critical hits, weapon tricks | Drop them. |

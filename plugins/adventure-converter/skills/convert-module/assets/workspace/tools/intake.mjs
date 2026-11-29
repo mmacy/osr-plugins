@@ -77,6 +77,7 @@ const textFile = at('ref', 'module-text.txt');
 const flowFile = at('ref', 'module-text-flow.txt');
 const wrote = [];
 let pagesText = null;
+let flowPages = [];
 
 // The text. A partial run leaves existing text alone.
 if (!partial || !existsSync(textFile)) {
@@ -90,7 +91,8 @@ if (!partial || !existsSync(textFile)) {
   pagesText = split(run('pdftotext', ['-layout', pdf, '-']).out.normalize('NFKC'));
   const join = (pages) => pages.map((page, n) => `${marker(n + 1)}\n${page.replace(/\s+$/, '')}\n`).join('\n');
   writeFileSync(textFile, join(pagesText));
-  writeFileSync(flowFile, join(split(run('pdftotext', [pdf, '-']).out.normalize('NFKC'))));
+  flowPages = split(run('pdftotext', [pdf, '-']).out.normalize('NFKC'));
+  writeFileSync(flowFile, join(flowPages));
   wrote.push(`${shown(textFile)} and ${shown(flowFile)}: ${pagesText.length} pages of text`);
   const words = pagesText.join(' ').split(/\s+/).filter(Boolean).length;
   if (words < pageCount * 20) {
@@ -148,17 +150,29 @@ wrote.push(`${shown(at('ref', 'pages'))}: page${first === last ? ` ${first}` : `
 let offset = previous.printed_page_offset ?? null;
 let offsetNote = previous.printed_page_offset_note ?? 'Not determined. Fill it in by hand: the PDF page number minus the number printed on that page.';
 if (pagesText) {
+  // A page number stands alone on a line at the head or foot of the page, or at one end of a
+  // running title on the same line, set off by a gap. The reading-order text often has it alone
+  // where the layout text has it beside the title, so both are searched. Each page gives one vote.
   const votes = new Map();
+  const numberOf = (candidate) => {
+    const alone = /^(?:page\s+)?[-\u2013 ]*(\d{1,4})[- ]*$/i.exec(candidate);
+    if (alone) return Number(alone[1]);
+    const trailing = /\S\s{2,}(\d{1,4})$/.exec(candidate);
+    if (trailing) return Number(trailing[1]);
+    const leading = /^(\d{1,4})\s{2,}\S/.exec(candidate);
+    return leading ? Number(leading[1]) : null;
+  };
   pagesText.forEach((page, n) => {
-    const lines = page.split('\n').map((l) => l.trim()).filter(Boolean);
-    for (const candidate of [...lines.slice(0, 2), ...lines.slice(-2)]) {
-      const match = /^(?:page\s+)?[-\u2013 ]*(\d{1,4})[- ]*$/i.exec(candidate);
-      if (match) {
-        const delta = n + 1 - Number(match[1]);
-        votes.set(delta, (votes.get(delta) ?? 0) + 1);
-        break;
-      }
+    const edges = (text) => {
+      const lines = (text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+      return [...lines.slice(-3).reverse(), ...lines.slice(0, 2)];
+    };
+    const deltas = new Set();
+    for (const candidate of [...edges(page), ...edges(flowPages[n])]) {
+      const printed = numberOf(candidate);
+      if (printed !== null) deltas.add(n + 1 - printed);
     }
+    for (const delta of deltas) votes.set(delta, (votes.get(delta) ?? 0) + 1);
   });
   const [best] = [...votes].sort((a, b) => b[1] - a[1]);
   if (best && best[1] >= Math.max(2, Math.ceil(pageCount * 0.3))) {

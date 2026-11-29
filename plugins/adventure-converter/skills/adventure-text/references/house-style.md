@@ -52,26 +52,31 @@ Don't use the past tense for what is in front of the party. Use it only for what
 
 A player reads on a screen between moves, and the table waits while they do. The referee reads with players waiting. These are limits. Shorter is fine wherever the content fits.
 
-| Element | Limit | Why |
-| --- | --- | --- |
-| Area name | 1 to 4 words with no article, colon, or full stop, then the key number or letter in brackets if the module gives one | It is printed inside a sentence and on the map, and the app adds the article. |
-| Area description | 2 to 4 sentences, about 60 words | It is read on every visit. |
-| Feature description | 1 or 2 sentences, about 30 words | Several are listed at once. |
-| Cache description | 1 sentence | It names a container and a place. |
-| Gate `refusal`, gate `success` | 1 or 2 sentences each | The party reads `refusal` every time it tries. |
-| Journal line | 1 to 3 sentences, about 45 words | It lands in a feed among the app's own short lines. |
-| Quest name | 2 to 5 words | It is printed before the offer on one line. |
-| Quest offer | 2 to 4 sentences | It is speech. |
-| Objective name | 3 to 8 words | It is a line in a list. |
-| Objective progress | 1 sentence | |
-| Quest completion | 1 or 2 sentences | |
-| Monster display name | 1 to 3 words, with a plural that reads after a number | It is printed in a list: "a ghoul and 3 salt-boilers". |
-| Item name, valuable name | 1 to 4 words | It is printed after "takes the". |
-| Feature `referee_notes` | Paragraphs of 80 words or fewer, the needed fact in the first 120 characters | bxvtt 0.7.0 shows the first 120 characters of a treasure's notes in the referee map's tooltip. |
-| Level `guidance` | 250 words or fewer, in labelled parts | It is shown as one paragraph. |
-| A trigger's `fired` text | 4 sentences or fewer. A prompt is 2 or 3. | It is shown as one paragraph in a list of many. |
+The "Words" column is the limit, as a plain number, counted on words separated by spaces. The build's lint and the word counts in `dump-text.mjs` read that column, so change a limit here and nowhere else. "Sentences" is the form to aim for.
 
-When a text won't fit its limit, it holds content that belongs in another element. Move the doorway view to a feature, the event to a journal line, and the procedure to a prompt.
+| Element | Field | Words | Sentences | Why |
+| --- | --- | --- | --- | --- |
+| Area name | area `name` | 4 | | It is printed inside a sentence and on the map. The count leaves out the key number or letter in brackets. No article, colon, or full stop. |
+| Area description | area `description` | 60 | 2 to 4 | It is read on every visit. |
+| Feature description | feature `description` | 30 | 1 or 2 | Several are listed at once. |
+| Cache description | cache `description` | 20 | 1 | It names a container and a place. |
+| Gate message | `refusal`, `success` | 30 | 1 or 2 | The party reads `refusal` every time it tries. |
+| Journal line | `narrative.journal` | 45 | 1 to 3 | It lands in a feed among the app's own short lines. |
+| Quest name | quest `name` | 5 | | It is printed before the offer on one line. |
+| Quest offer | `narrative.offer` | 80 | 2 to 4 | It is speech. |
+| Objective name | objective `name` | 8 | | It is a line in a list. |
+| Objective progress | `narrative.progress` | 25 | 1 | |
+| Quest completion | `narrative.completion` | 40 | 1 or 2 | |
+| Monster display name | `display_name` | 3 | | It is printed in a list: "a ghoul and 3 salt-boilers". Its plural reads after a number. |
+| Item name, valuable name | `name` | 4 | | It is printed after "takes the". |
+| Referee notes, each paragraph | `referee_notes` | 80 | | The referee reads it with the party in the room. Put the needed fact in the first 120 characters: bxvtt 0.7.0 shows that much of a treasure's notes in the referee map's tooltip. |
+| Level guidance | level `guidance` | 250 | | It is one paragraph, on screen the whole time the party is on the level. |
+| Trigger text | `narrative.fired` | 90 | 4 or fewer | It is one paragraph in a list of many. |
+| Prompt | `narrative.fired` of a trigger with no consequence and no journal line | 60 | 2 or 3 | The referee reads it as the party walks in. |
+
+When a text won't fit its limit, it holds content that belongs in another element. Move the doorway view to a feature, the event to a journal line, and the procedure to a prompt. For level guidance, [referee-text.md](referee-text.md#level-guidance) says what belongs in it, what leaves first, and where each thing goes.
+
+A limit can be wrong for one string, such as a campaign procedure the referee follows step by step. Accept that finding in the file's `allow` export with the reason. Don't raise the limit.
 
 ## Punctuation and layout
 

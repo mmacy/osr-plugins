@@ -34,12 +34,12 @@ Don't ask what you can find out: the module's rule system, its length, and its l
 ## The workspace
 
 ```sh
-node "${CLAUDE_SKILL_DIR}/scripts/init-workspace.mjs" <workspace> --slug <adventure-slug> --name "<Adventure name>"
+node "${CLAUDE_SKILL_DIR}/scripts/init-workspace.mjs" <workspace> --slug <adventure-slug> --name "<Adventure name>" --pdf <path to the PDF>
 ```
 
 The script copies the workspace template, including the toolkit in `tools/`. It warns when the workspace is inside a git repository that doesn't ignore it. Fix that before you extract the module: add the directory to the repository's `.gitignore`, or move the workspace.
 
-The slug is a short lowercase name with hyphens. It names the source directory and the output file.
+The slug is a short lowercase name with hyphens. It names the source directory and the output file. The name is the adventure's title as players read it, from the module's title page: open the PDF's first page to get it. Both are recorded in `workspace.json`, where you can correct the name later.
 
 Read `tools/README.md` in the workspace once. It documents every command the team uses.
 
@@ -100,7 +100,7 @@ Read the whole module, text and images, before you plan. Then write these into `
 
 Nothing is left unassigned. A page nobody owns is content nobody converts.
 
-**The rule system.** Follow [rule-systems.md](../../adventure-format/references/rule-systems.md) and fill in `ref/RULE-SYSTEM.md`. For a B/X relative this takes minutes. For a system further away it is the most important decision of the run: how creatures are restated, how treasure is rescaled, and which mechanics are dropped. Put the judgement calls to the owner before the pilot. For a module that isn't from the B/X family, ask:
+**The rule system.** Follow [rule-systems.md](../../adventure-format/references/rule-systems.md) and fill in `ref/RULE-SYSTEM.md`. For a B/X relative this takes minutes. For a system further away, allow about half an hour for a short module, and treat it as the most important decision of the run: how creatures are restated, how treasure is rescaled, and which mechanics are dropped. Put the judgement calls to the owner before the pilot. For a module that isn't from the B/X family, ask:
 
 - **The source's rulebook.** Whether the owner has it, and any house rulebook the module leans on. Numbers can't be restated from the module alone.
 - **Experience.** B/X expects most experience to come from treasure brought home. If the source awards it another way, the module's hoards will be too small for B/X advancement. The choices are larger hoards, experience awarded by quests (the default), or a slow pace as written.
@@ -108,7 +108,10 @@ Nothing is left unassigned. A page nobody owns is content nobody converts.
 - **Losses.** Whether to go on when the main enemies lose powers that B/X has no place for, or when more than about a third of the keyed locations depend on a mechanic that has to be dropped.
 - **Optional rules.** Which of the engine's optional rules the owner's table uses, since an adventure can't set them and they change how dangerous the result is.
 
-**The maps.** Crop each map and sketch to its own image under `ref/crops/`. Note each map's scale. A map drawn at 5 feet to a square has to be redrawn for a 10-foot grid.
+**The maps.** Make one overview crop of each map and sketch under `ref/crops/`, one for each level. Builders make their own detail crops. For each map, record in `RUN.md`:
+
+- Its scale. A map drawn at 5 feet to a square has to be redrawn for a 10-foot grid.
+- Its orientation. Find the compass rose, then check three direction statements of the key against it ("the east door", "a passage runs south"). When they agree, the builder turns the map so that north is the top of the level. When they disagree, the key's direction words win, because the text of every room depends on them: rule that the level is drawn in the key's frame, and record the rose as the module's inconsistency. [maps.md](../../adventure-format/references/maps.md) has the method.
 
 **What crosses parts.** Look for things two builders would otherwise each invent: a creature or item that appears in several places, a fact one site sets and another reads, a villain who moves. Define the ids and the flags for these in `src/<slug>/shared.mjs` before anyone builds.
 

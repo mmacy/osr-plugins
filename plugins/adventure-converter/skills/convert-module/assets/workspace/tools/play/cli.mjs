@@ -1,5 +1,6 @@
 // Command line: parse the arguments, build the context, and run one verb.
-import { dirname, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApiError, createClient, describeProblem } from './api.mjs';
 import { BridgeError, createRenderer, preflightBxvtt, resolveBxvtt } from './feed.mjs';
@@ -22,6 +23,7 @@ Player verbs
   go <x>,<y>  |  go n n e          walk over known cells; stops at anything new and says why
   battle <orders>                  play one battle round for the party from short orders (run it with no orders for the list)
   light [member] [torch|lantern]   try to light a source until it catches (never when one already burns, without --force)
+  prepare                          rest a night, then prepare each caster's spells from the party file; prints the clock
   sheet [member]                   full character sheets, packs, and spell modes
   journal                          the whole journal
   help [command_type [field]]      the commands legal now with their fields; or one command, or one field in full
@@ -47,7 +49,7 @@ Without a slot
   --self-test                      run the tool's own tests
 
 Options (any verb)
-  --url <address>      the bxapi server (else $BXAPI_URL, else http://127.0.0.1:8651)
+  --url <address>      the bxapi server (else $BXAPI_URL, else bxapi_url in workspace.json, else http://127.0.0.1:8651 with a warning)
   --bxvtt <checkout>   read feed lines from bxvtt's own text module (else $BXVTT_DIR)
   --brief | --full     print only what changed, or everything, for this call
   --adventure <file>   the adventure to play (else $PLAY_ADVENTURE, else the only .json file at the workspace root)
@@ -56,7 +58,7 @@ Options (any verb)
 Reference: tools/play/README.md`;
 
 const VALUE_FLAGS = new Set(['url', 'adventure', 'bxvtt', 'root', 'seed', 'party', 'site', 'dungeon', 'n', 'tries']);
-const BOOL_FLAGS = new Set(['brief', 'full', 'dry-run', 'dry', 'replace', 'auto-seed', 'all', 'counts', 'json', 'map', 'map-features', 'all-levels', 'force', 'no-referee', 'string', 'self-test', 'help-tool']);
+const BOOL_FLAGS = new Set(['brief', 'full', 'dry-run', 'dry', 'replace', 'auto-seed', 'all', 'counts', 'json', 'map', 'map-features', 'all-levels', 'force', 'no-referee', 'string', 'strict', 'no-rest', 'self-test', 'help-tool']);
 
 const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
@@ -91,18 +93,45 @@ export function workspaceRoot(options) {
   return resolve(options.root ?? process.env.PLAY_ROOT ?? resolve(here, '..', '..'));
 }
 
+export const DEFAULT_URL = 'http://127.0.0.1:8651';
+
+/**
+ * The server address, and where it came from: `--url`, then `$BXAPI_URL`, then `bxapi_url` in the workspace's
+ * workspace.json, then the default. The default carries a warning, because port 8651 may belong to another project.
+ */
+export function resolveServerUrl(options, root, env = process.env) {
+  if (options.url) return { url: options.url, source: '--url' };
+  if (env.BXAPI_URL) return { url: env.BXAPI_URL, source: '$BXAPI_URL' };
+  const record = join(root, 'workspace.json');
+  if (existsSync(record)) {
+    try {
+      const url = JSON.parse(readFileSync(record, 'utf8')).bxapi_url;
+      if (url) return { url, source: 'workspace.json' };
+    } catch {
+      // An unreadable record is the same as none.
+    }
+  }
+  return {
+    url: DEFAULT_URL,
+    source: 'default',
+    warning: `Warning: no --url, no $BXAPI_URL, and no bxapi_url in workspace.json, so this uses the default ${DEFAULT_URL}, which may be another project's server. Set one of them to the server you were given.`,
+  };
+}
+
 export function buildContext(options, out = (line) => console.log(line)) {
-  const url = options.url ?? process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
+  const root = workspaceRoot(options);
+  const server = resolveServerUrl(options, root);
   const checkout = options.bxvtt ?? process.env.BXVTT_DIR;
   const bxvtt = resolveBxvtt(checkout);
   if (checkout && !bxvtt.ok) throw new UserError(bxvtt.message);
   if (bxvtt.ok) preflightBxvtt(bxvtt);
-  return { root: workspaceRoot(options), options, out, client: createClient(url), bxvtt, renderer: createRenderer({ bxvtt }) };
+  const client = createClient(server.url, { onFirstUse: () => server.warning && out(server.warning) });
+  return { root, options, out, client, server, bxvtt, renderer: createRenderer({ bxvtt }) };
 }
 
 const SLOT_VERBS = {
   new: v.verbNew, look: v.verbLook, map: v.verbMap, do: v.verbDo, go: v.verbGo, battle: v.verbBattle, light: v.verbLight,
-  sheet: v.verbSheet, journal: v.verbJournal, help: v.verbHelp, log: v.verbLog, ledger: v.verbLedger, brief: v.verbBrief,
+  prepare: v.verbPrepare, sheet: v.verbSheet, journal: v.verbJournal, help: v.verbHelp, log: v.verbLog, ledger: v.verbLedger, brief: v.verbBrief,
   fork: v.verbFork, end: v.verbEnd, ref: verbRef, slots: (ctx) => v.verbSlots(ctx),
 };
 

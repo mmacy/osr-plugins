@@ -446,3 +446,50 @@ export function featuresInView(game) {
 }
 
 export const purse = (game, index = 0) => game.view.party[index].inventory.purse;
+
+// A bundled monster for a probe: a copy of a built-in template with a new id, one family of its
+// own, fixed hit points, no treasure, and morale 12, so that it never runs. `changes` replaces
+// any other field, such as `abilities`.
+export async function monsterCopy(bench, baseId, id, { hp, ...changes } = {}) {
+  const base = await bench.server.must('GET', `/v1/rules/monsters/${baseId}`);
+  return {
+    ...base,
+    id,
+    name: id,
+    display_name: id,
+    display_name_plural: `${id}s`,
+    family_id: id,
+    page: '',
+    morale: 12,
+    treasure: { ...base.treasure, letters: [] },
+    hit_dice: hp === undefined ? base.hit_dice : { ...base.hit_dice, fixed_hp: hp, average_hp: hp },
+    ...changes,
+  };
+}
+
+// A regeneration ability with the given params, for `monsterCopy`'s `abilities`.
+export const regeneration = (params) => ({
+  tag: 'regeneration',
+  name: 'Regeneration',
+  prose: 'A probe sets these numbers.',
+  manual: false,
+  params,
+});
+
+// One battle round against one group: `order(id, group)` returns each member's declaration.
+// Members in the group's front rank attack with `strike`, and the rest close and attack.
+export const strike = (id, group) =>
+  group.front_rank.includes(id)
+    ? { character_id: id, action: 'attack', target_group_id: group.id }
+    : { character_id: id, action: 'attack', target_group_id: group.id, move: 'close' };
+export const hold = (id) => ({ character_id: id, action: 'hold' });
+export function orderRound(game, order) {
+  const encounter = game.view.encounter;
+  return game.send({
+    command_type: 'resolve_battle_round',
+    declarations: encounter.declarers.map((id) => order(id)),
+  });
+}
+
+// The events of an outcome that concern one combatant.
+export const eventsFor = (outcome, id) => outcome.events.filter((event) => event.target_id === id);

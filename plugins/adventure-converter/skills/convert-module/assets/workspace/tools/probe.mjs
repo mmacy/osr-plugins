@@ -13,9 +13,10 @@
 // trust it over the reference. The exit code is 0 either way. It is 1 only when a probe could not
 // run, or the server could not be reached.
 //
-// The URL comes from --url, then $BXAPI_URL, then http://127.0.0.1:8651. The probes make their own
+// The URL comes from --url, then $BXAPI_URL, then "bxapi_url" in workspace.json, then
+// http://127.0.0.1:8651. The probes make their own
 // games and adventures on the server and delete them when they finish.
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { Server } from './probes/_harness.mjs';
 
 const USAGE = `Usage: node tools/probe.mjs [name ...] [--url <bxapi url>] [--list] [--jobs <n>]
@@ -25,7 +26,7 @@ Runs the engine behaviour probes in tools/probes/ against a bxapi server and pri
 
   name ...   run only the named probes (default: all of them)
   --list     print each probe's name, section, upstream issue, and claim, and run nothing
-  --url      the server (default: $BXAPI_URL, then http://127.0.0.1:8651)
+  --url      the server (default: $BXAPI_URL, then "bxapi_url" in workspace.json, then http://127.0.0.1:8651)
   --jobs     how many probes run at once (default: 4)
   --help     print this
 
@@ -44,7 +45,20 @@ const option = (name) => {
   const [, value] = args.splice(index, 2);
   return value;
 };
-const url = option('--url') ?? process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
+// The server's address: --url, then $BXAPI_URL, then "bxapi_url" in workspace.json, then the
+// default, with a warning, because the default port can belong to someone else's server.
+function recordedUrl() {
+  try {
+    return JSON.parse(readFileSync(new URL('../workspace.json', import.meta.url), 'utf8')).bxapi_url ?? null;
+  } catch {
+    return null;
+  }
+}
+let url = option('--url') ?? process.env.BXAPI_URL ?? recordedUrl();
+if (!url) {
+  url = 'http://127.0.0.1:8651';
+  console.error(`warning: no --url, no $BXAPI_URL, and no "bxapi_url" in workspace.json, so the probes use the default ${url}. If that is not this run's server, stop, and add "bxapi_url" to workspace.json.`);
+}
 const jobs = Number(option('--jobs') ?? 4);
 const listOnly = args.includes('--list');
 const wanted = args.filter((arg) => !arg.startsWith('--'));

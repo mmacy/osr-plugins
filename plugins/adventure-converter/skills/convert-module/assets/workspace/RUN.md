@@ -14,7 +14,8 @@ The lead keeps this file current. A new session reads it first, then `DECISIONS.
 - **Workspace created:** __DATE__
 - **Slug:** `__SLUG__`
 - **Rule system:** not yet identified (see `ref/RULE-SYSTEM.md`)
-- **Page offset:** the PDF's page index minus the number printed on the page
+- **Page offset:** fill in (the PDF's page index minus the number printed on that page, from `ref/source.json` or a page image)
+- **Maps:** fill in at the survey: each map's page, scale, and orientation (whether the key's direction words agree with the compass rose, and which frame the level is drawn in)
 
 ## The owner's answers
 

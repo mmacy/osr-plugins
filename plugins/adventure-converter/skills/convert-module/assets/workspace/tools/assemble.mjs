@@ -151,6 +151,7 @@ async function loadPart(name, kind, relative) {
     once: entry.once ?? false,
     owner: entry.owner ?? null,
     group: entry.group ?? null,
+    site: entry.site ?? null,
   }));
   const markers = checkMarkers(file, module, problems);
   if (problems.length) throw new ContractError(problems.join('\n'));
@@ -253,6 +254,9 @@ export async function assemble({ site } = {}) {
       records: await records(),
     };
   }
+
+  // A value declared for a site that is not in SITES is not part of the adventure yet.
+  shared.flags = shared.flags.filter((entry) => !entry.site || (index.SITES ?? []).includes(entry.site));
 
   // Gather: every site, tolerantly when only the campaign is being built.
   const previous = existsSync(FLAGS_JSON) ? JSON.parse(readFileSync(FLAGS_JSON, 'utf8')) : { flags: [] };

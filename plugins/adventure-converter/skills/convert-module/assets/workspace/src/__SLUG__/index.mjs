@@ -4,8 +4,10 @@
 import { LevelBuilder, NO_WANDERING, allBundledItems, allBundledMonsters, allBundledSpells } from './shared.mjs';
 
 // The site modules, by file name without .mjs, in the order their dungeons appear in the adventure.
-// A site's name has lower-case letters, digits, and hyphens only. Remove 'example' when the first
-// real site builds.
+// A site's name has lower-case letters, digits, and hyphens only. Take 'example' out of this list
+// when the first real site builds, and leave everything else of the example where it is:
+// sites/example.mjs stays as the model builders copy, and `node tools/build.mjs --site example`
+// goes on building it alone.
 export const SITES = ['example'];
 
 // Rules of the build's lint to switch off for the whole run. Each entry is { rule, reason }. Prefer

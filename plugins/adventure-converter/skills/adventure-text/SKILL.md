@@ -98,7 +98,7 @@ Lengths are limits, not targets. The full limits and the reasons are in [house-s
 | Quest completion | What changed for the people who asked. | 1 or 2 sentences |
 | Display name | What the creature looks like to the party. | 1 to 3 words |
 | Referee notes | What is here and what to do about it, most needed first. | Paragraphs of 80 words or fewer |
-| Level guidance | What the referee does by hand on this level, then what spans areas, then background. | Labelled parts, 250 words or fewer |
+| Level guidance | Only what the referee needs wherever the party stands on the level: what to do by hand, what the players see, rules across the level, one sentence for each schedule, wandering monsters, background. No fee note, no list of additions, nothing about one room. | Labelled parts, 250 words or fewer |
 | Prompt (a trigger's `fired`) | What to do now at this spot, and which flag to set. | 2 or 3 sentences |
 
 ### Area names
@@ -157,7 +157,7 @@ A display name is what the creature looks like. One kind of creature has one dis
 
 ### What the referee reads
 
-See [referee-text.md](references/referee-text.md). In short: say what to do now and then why, name each thing by the name the referee can search for, open a trigger's text with its condition, and never ask for something the referee's panel can't do.
+See [referee-text.md](references/referee-text.md). In short: say what to do now and then why, name each thing by the name the referee can search for, open a trigger's text with its condition, and never ask for something the referee's panel can't do. Its section on level guidance says what goes in that one block, in what order, and where everything else goes when it runs over 250 words.
 
 ## Describe what the party perceives
 

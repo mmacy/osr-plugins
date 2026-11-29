@@ -18,8 +18,8 @@ The module is someone's commercial product. Everything we write from it stays in
 | `ref/RULE-SYSTEM.md` | How this module's numbers are restated in B/X terms: armour class, hit dice, saves, treasure, the monster and item mapping. Follow it, and tell the lead when it has no answer. |
 | `ref/catalogs/` | Every built-in monster, magic item, piece of equipment, and spell, with the engine's version. Use a built-in id wherever the module's creature or item is one of these. |
 | `ref/probes.txt` | Which engine behaviours hold on this server. An entry marked "changed" overrides the skill's reference. |
-| `src/__SLUG__/shared.mjs` | The helpers and the ids that several parts share. Read all of it. |
-| `src/__SLUG__/sites/example.mjs` | A small working site that uses most helpers. Copy its shape, not its content. |
+| `src/__SLUG__/shared.mjs` | The helpers and the ids that several parts share. Read its first section, "This run's settings", which holds what the lead decided for this module. Look the helpers up in `tools/README.md` as you need them. |
+| `src/__SLUG__/sites/example.mjs` | A small working site that uses most helpers. Copy its shape, not its content. It stays in the workspace as a model after it leaves the adventure, and `node tools/build.mjs --site example` still builds it. |
 | `tools/README.md` | Every command you run. |
 | Your skill | The procedure for your role. If it isn't loaded, ask the lead for its path. |
 
@@ -28,6 +28,7 @@ The module is someone's commercial product. Everything we write from it stays in
 - Edit only the files your message names, your account in `notes/`, and files under `scratch/<your name>/`. Don't edit `shared.mjs`, `index.mjs`, anything in `tools/`, or another agent's file. When you need a change in one of those, describe it in your report.
 - Run no git command that changes anything.
 - The only server you talk to is <!-- Lead: the URL -->. Never send a request to another port, and never start, stop, or restart a process.
+- End only the games you started, with `node tools/play.mjs <slot> end`. Never delete a game or an uploaded adventure by its name or from a listing of the server: other agents' games have the same adventure's name as yours.
 - Run the checker only through `tools/heavy.sh`, and only when a build validates. A validate call, a build, a text dump, and a play session are light and need no lock.
 - A defect you find while you work is yours to handle. Fix it if it is in your own file. Otherwise report it with where it is, how to reproduce it, and the fix you propose.
 
@@ -71,7 +72,7 @@ The build validates against the server and runs the lint. Fix a lint finding in 
 
 ## Travel
 
-<!-- Lead: travel time in turns from the home base to each part (144 turns to a day), with the module's statement or "the lead's estimate" beside each, and the hour a party that leaves at dawn arrives. A party that arrives at night by accident meets the part's night content on its first visit. -->
+<!-- Lead: travel time in turns from the home base to each part, with the module's statement or "the lead's estimate" beside each, and the hour at which a party that leaves at 06:00 arrives. A turn is ten minutes of the game's clock, so an hour is 6 turns and a day is 144. "A day's travel" is 144 turns, the march and the night's camp, so a party that leaves at dawn arrives at dawn. Use the hours walked only when the module says the party arrives the same day. A party that arrives at night by accident meets the part's night content on its first visit. The clock starts at midnight, and the campaign layer's start of play moves it to dawn. -->
 
 ## Your report
 

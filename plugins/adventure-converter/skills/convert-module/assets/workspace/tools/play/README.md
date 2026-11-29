@@ -19,7 +19,7 @@ Contents:
 
 ## Start a game
 
-You need Node 20 or later, a running bxapi server, and a built adventure. The server comes from `--url`, then `$BXAPI_URL`, then `http://127.0.0.1:8651`. The adventure comes from `--adventure <file>`, then `$PLAY_ADVENTURE`, then the adventure the workspace's `workspace.json` names (`<slug>.json`), then the only other `.json` file at the workspace root. A game keeps a copy of the adventure it started with, so rebuilding the adventure never changes a game in progress.
+You need Node 20 or later, a running bxapi server, and a built adventure. The server comes from `--url`, then `$BXAPI_URL`, then the `bxapi_url` field of `workspace.json` at the workspace root, then `http://127.0.0.1:8651`. The tool prints a one-line warning on its first request when it falls back to that default, because the default port may belong to another project's server. The adventure comes from `--adventure <file>`, then `$PLAY_ADVENTURE`, then the adventure the workspace's `workspace.json` names (`<slug>.json`), then the only other `.json` file at the workspace root. A game keeps a copy of the adventure it started with, so rebuilding the adventure never changes a game in progress.
 
 A party is a JSON list. Each character has a name, a class, and a seed. The seed decides the character's ability scores, hit points, and starting gold, so the same party file always makes the same characters.
 
@@ -43,7 +43,7 @@ node tools/play.mjs mill-a new --party party.json 4 --dry-run
 
 The last number is the game seed, which fixes the dice while two games send the same commands. `--dry-run` rolls each character and starts nothing, so you can see hit points and gold first. `new` prints the tool's version, the server's engine and API versions, the game seed, the character seeds, and a hash of the adventure file. The log records the same, so a report can state exactly what was played. `new` refuses a slot name that is already in use. Pass `--replace` to end the old game and start over.
 
-A new game starts in town. Run `look`, then `help`, and send commands with `do`.
+A new game starts in town. A caster starts with nothing memorized, and `new` says so, naming each caster and the two commands that fix it. Run `prepare` before the first trip (see below), then `look` and `help`, and send commands with `do`.
 
 ## Read the scene
 
@@ -107,7 +107,7 @@ Prints the party's map alone.
 
 ### do
 
-Sends one play command and prints the lines it produced, then the scene. A refused command prints the reason in words, the server's code, and what to do next. A command the game accepts but that prints nothing says so. A referee command is refused here, because you send those under the referee's hat with `ref do`.
+Sends one play command and prints the lines it produced, then the scene. A refused command prints the reason in words, the server's code, and what to do next. A command the game accepts but that prints nothing says so. A command that is missing a required field is refused in words, naming the fields (`The command parley needs character_id.`), and `help <command_type>` lists them. A referee command is refused here, because you send those under the referee's hat with `ref do`.
 
 ```sh
 node tools/play.mjs mill-a do '{"command_type":"enter_dungeon","dungeon_id":"cellar"}'
@@ -141,6 +141,14 @@ Tries to light a torch or lantern until it catches, up to ten attempts, and stop
 ```sh
 node tools/play.mjs mill-a light
 node tools/play.mjs mill-a light Pip lantern --tries 5
+```
+
+### prepare
+
+Rests the party a night, then prepares spells for every caster from the party file's `spells` (a caster whose entry lists none gets the first spell in the spell book). It prints each caster's spells and then the game clock. A night's rest is 48 turns and each preparing takes more, so the clock can read 09:00 or later by the time the party leaves town, and the town list below shows the arrival hour. It does nothing when every caster already has the listed spells memorized, so a second run doesn't spend another night. `--no-rest` skips the rest, and `--force` prepares again.
+
+```sh
+node tools/play.mjs mill-a prepare
 ```
 
 ### sheet
@@ -207,7 +215,7 @@ node tools/play.mjs mill-a battle "attack g1" --dry
 - A group is `g1`, `1`, `group-0001`, or its label (`goblins`). With one group left, you can leave the group out.
 - Before it sends anything, `battle` prints each declaration in words with its target, so you see every target. After the round it prints every roll the game made (attacks with the roll, the modifier, the number needed, and the armour class), every change in hit points, and whether the battle goes on.
 - `--dry` asks the server whether it would accept the orders and plays nothing.
-- A refused round plays nothing. The refusal names the character and the reason, and you change the orders and send again.
+- One member's order never sinks the round. Before it sends, `battle` asks the server about every order. An attack that is too far away becomes an advance on the same group for that member, and any other order the game would refuse becomes a hold. Every replacement is printed as a note that gives the reason, and the order list marks the member `[substituted]`. The call still plays at most one round. Pass `--strict` to refuse the round instead: nothing is played, the refusal names the character and the reason, and you change the orders and send again. A round the server still refuses after the replacements is refused the same way.
 
 | Order | Declares |
 | --- | --- |
@@ -332,10 +340,12 @@ Without the option, a plain renderer in the tool writes one line for each event 
 
 | Option | Meaning |
 | --- | --- |
-| `--url <address>` | The bxapi server. Else `$BXAPI_URL`, else `http://127.0.0.1:8651`. |
+| `--url <address>` | The bxapi server. Else `$BXAPI_URL`, else `bxapi_url` in `workspace.json`, else `http://127.0.0.1:8651` with a warning. |
 | `--bxvtt <checkout>` | Read feed text from bxvtt. Else `$BXVTT_DIR`. |
 | `--adventure <file>` | The adventure for `new`. Else `$PLAY_ADVENTURE`, else the workspace's only `.json` file. |
 | `--brief`, `--full` | Print what changed, or everything, for this call. |
+| `--strict` | For `battle`: refuse the round when an order can't be carried out, rather than replacing it. |
+| `--no-rest` | For `prepare`: skip the night's rest. |
 | `--no-referee` | Refuse every `ref` verb. Also `$PLAY_NO_REFEREE`. |
 | `--root <dir>` | The workspace root, for tests. Else `$PLAY_ROOT`, else the parent of `tools/`. |
 

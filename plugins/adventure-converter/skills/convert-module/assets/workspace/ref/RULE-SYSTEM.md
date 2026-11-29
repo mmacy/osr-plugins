@@ -2,7 +2,7 @@
 
 The lead fills this in at the survey phase, following `adventure-format/references/rule-systems.md` and the file for the module's family. Every builder restates numbers by the rules here, and every auditor checks the adventure against them. A change to a rule is a ruling: write it in `DECISIONS.md` with the agents who must rebuild, and add a line to the log at the end.
 
-Replace each line in angle brackets. Delete the invented example rows. For a module written for plain B/X, fill in the first two sections, write "As B/X" under each rule, and use the mapping tables only for names that differ from the catalog's.
+Replace each line in angle brackets. Delete the invented example rows. Allow a few minutes for a B/X relative and about half an hour for a short module from another family. For a module written for plain B/X, fill in the first two sections, write "As B/X" under each rule, and use the mapping tables only for names that differ from the catalog's.
 
 Engine versions when this sheet was written: osrlib `<version>`, bxapi `<version>` (from `ref/catalogs/versions.json`). Catalogs dumped to `ref/catalogs/` on `<date>`.
 
@@ -59,7 +59,7 @@ Every restated number has a row in `notes/<part>.md` with the module's figure, t
 
 ## Treasure and experience rule
 
-- **Money standard:** `<the source's standard coin, and what one of them becomes>`
+- **Money standard:** `<the source's standard coin, and what one of them becomes. On a silver standard: the count stays and the metal moves up one step.>`
 - **Coin conversion:**
 
 | Source coin | Becomes |
@@ -67,7 +67,7 @@ Every restated number has a row in `notes/<part>.md` with the module's figure, t
 | `<1 silver piece>` | `<1 gp>` |
 
 - **Units that aren't numbers:** `<the unit, the source's table for it with its page, and its entry in COIN_UNITS in src/<slug>/shared.mjs>`
-- **Gems, jewellery, and goods:** `<how each gets a value and a weight>`
+- **Gems, jewellery, and goods:** `<how each gets a value and a weight. A valuable's kind is 'gem' or 'jewellery'.>`
 - **Pace check:** total treasure `<gp>`, divided by `<party size>`, is `<gp>` for each character. A fighter needs `<XP>` for the levels the module covers. The share is `<ratio>` of the need.
 - **Scaling factor:** `<1, or the factor>`, set as `TREASURE_FACTOR` in `src/<slug>/shared.mjs`. Reasoning: `<why, in two or three sentences>`
 - **Experience from other sources:** `<none, or the quest awards: where each is, its amount, and the arithmetic>`
@@ -80,6 +80,8 @@ Every restated number has a row in `notes/<part>.md` with the module's figure, t
 | `<a round of 1 minute>` | `<the same number of B/X rounds>` |
 | `<a map square of 5 feet>` | `<see the map notes for each site>` |
 
+- **Maps:** each map's page, scale, and orientation are recorded in `RUN.md` under Maps, not here.
+- **Travel:** `<each journey the module states, in turns: 144 for a day's travel, or 6 for each hour walked when the party arrives the same day, with the hour of arrival for a party that leaves at 06:00>`
 - **Light:** the engine's. `<any place the module lights or darkens, and what the text says about it>`
 - **Weight:** `<how a source weight becomes coins>`
 
@@ -121,6 +123,7 @@ One row for each kind of creature in the module. A builder who needs a creature 
 | The mechanic | Every place it appears | What happens to the fiction | Label in the account |
 | --- | --- | --- | --- |
 | `<Luck checks>` | `<areas 3, 7, and 11>` | `<Area 7 keeps its shrine as description. The others are engine traps.>` | `<Left out, or Referee text>` |
+| `<Luck given up as a price>` | `<area 9>` | `<The party gives up the silver bell from area 4. The price is the conversion's.>` | `<Approximated>` |
 
 ## Open questions for the owner
 

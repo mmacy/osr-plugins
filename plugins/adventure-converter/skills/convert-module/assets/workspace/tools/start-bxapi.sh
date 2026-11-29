@@ -11,7 +11,8 @@
 # The port is the argument, then $BXAPI_PORT, then 8651. The script refuses a port that something
 # already listens on. It keeps the database in .build/bxapi-<port>.db and the log in
 # .build/bxapi-<port>.log, with the rate limit and the storage limit off, because a check creates
-# hundreds of games. It prints the server's process ID and writes it to .build/bxapi-<port>.pid.
+# hundreds of games. It prints the server's process ID and writes it to .build/bxapi-<port>.pid,
+# and it records the server's address in workspace.json as bxapi_url when none is recorded.
 #
 # --stop stops the server this script started on that port, and nothing else. Never stop a server
 # you didn't start.
@@ -21,7 +22,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/.build"
 
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
-  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 
@@ -144,5 +145,21 @@ echo "$PID" >"$PIDFILE"
 VERSIONS="$(curl -fsS "$URL/v1/meta" 2>/dev/null | sed -n 's/.*"api_version":"\([^"]*\)".*"engine_version":"\([^"]*\)".*/bxapi \1, engine \2/p' || true)"
 echo "bxapi is running at $URL${VERSIONS:+ ($VERSIONS)}."
 echo "Process ID: $PID"
-echo "Use it:  export BXAPI_URL=$URL"
+# Record the server in workspace.json, so that every tool uses it with no export. An address that
+# is already recorded is left alone.
+RECORD="$(node -e '
+const fs = require("fs");
+const file = process.argv[1] + "/workspace.json";
+if (!fs.existsSync(file)) { console.log("none"); process.exit(0); }
+const data = JSON.parse(fs.readFileSync(file, "utf8"));
+if (data.bxapi_url && data.bxapi_url !== process.argv[2]) { console.log("kept " + data.bxapi_url); process.exit(0); }
+data.bxapi_url = process.argv[2];
+fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+console.log("recorded");
+' "$ROOT" "$URL" 2>/dev/null || echo none)"
+case "$RECORD" in
+  recorded) echo "Recorded in workspace.json as bxapi_url, so the tools use it." ;;
+  kept\ *) echo "workspace.json already records ${RECORD#kept } as bxapi_url, and it was left alone. To use this server, change it, or export BXAPI_URL=$URL." ;;
+  *) echo "Use it:  export BXAPI_URL=$URL" ;;
+esac
 echo "Stop it: tools/start-bxapi.sh --stop $PORT"

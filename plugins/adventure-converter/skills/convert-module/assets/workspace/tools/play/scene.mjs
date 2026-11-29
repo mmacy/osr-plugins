@@ -160,6 +160,26 @@ export function lightLine(view) {
   );
 }
 
+/** Living members who cast spells (they have a spell book or spell slots) and have nothing memorized. */
+export function castersWithNothingMemorized(view) {
+  return (view.party ?? []).filter(
+    (m) => !(m.conditions ?? []).includes('dead') && ((m.spell_book ?? []).length > 0 || (m.spell_slots ?? []).some((n) => n > 0)) && (m.memorized_spells ?? []).length === 0,
+  );
+}
+
+/** Lines that say which casters have nothing memorized and the two commands that fix it. */
+export function prepareHint(view) {
+  const casters = castersWithNothingMemorized(view);
+  if (!casters.length) return [];
+  const after = formatClockAfterTurns(view.clock_rounds ?? 0, 48);
+  const lines = [`${casters.map((m) => m.name).join(' and ')} ${casters.length === 1 ? 'has' : 'have'} nothing memorized, so no spell can be cast yet. Run \`prepare\`: it rests a night (48 turns, so the clock then reads about ${after}) and prepares each caster's spells from the party file.`];
+  for (const m of casters) {
+    const pick = (m.spell_book ?? [])[0] ?? '<spell_id>';
+    lines.push(`  By hand for ${m.name}: do '{"command_type":"rest","kind":"night"}' once, then do '{"command_type":"prepare_spells","character_id":"${m.id}","selections":[{"spell_id":"${pick}"}]}'.`);
+  }
+  return lines;
+}
+
 /** True when the party stands in a dungeon with no light burning. */
 export function inTheDark(view) {
   const s = view.supplies;
@@ -274,6 +294,7 @@ export function buildScene(view, { adventure, mapFeatures = false, map = false }
       intro: `${view.town_name}. ${view.town_description}`,
       services: (view.town_services ?? []).map((s) => `  * ${s}`),
       travel: travelLines(view, adventure),
+      hint: prepareHint(view),
     };
     return scene;
   }
@@ -333,6 +354,7 @@ export function renderScene(scene, { brief = false, prev = null, hpLine = true }
     if (scene.town) {
       out.push(scene.town.intro, ...scene.town.services);
       out.push('Places you can travel to (enter_dungeon):', ...scene.town.travel);
+      out.push(...scene.town.hint);
     } else {
       out.push(scene.location, ...scene.areaLines);
       if (scene.trapLine) out.push(scene.trapLine);

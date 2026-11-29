@@ -1,7 +1,9 @@
 // An example site: the old chandlery, a candle maker's shop with a cellar. It is invented for the
 // toolkit, it uses most of the helpers in shared.mjs, and the toolkit's tests build and check it.
-// Copy its shape, not its content. To remove it, delete this file, its name in SITES (index.mjs),
-// and its line in SCENARIOS (shared.mjs).
+// Copy its shape, not its content. It stays in the workspace for the whole run as the model. When
+// the first real site builds, take 'example' out of SITES in index.mjs and change nothing else:
+// this file goes on building alone with `node tools/build.mjs --site example`, and its line in
+// SCENARIOS (shared.mjs) is left out of the adventure because its site is no longer in SITES.
 //
 // The site is small, and it is shaped so that a party has choices to make:
 //   two ways down to the cellar, and the players are told of both when they arrive
@@ -32,7 +34,6 @@ import {
   dungeonEntered,
   exportFlags,
   fee,
-  feeNote,
   flag,
   gate,
   gearItem,
@@ -216,6 +217,8 @@ ground
         referee_notes: notes(
           'The module puts 14 silver pieces and the brass key to the cellar door in the drawer. It is in plain sight: the players see it and can empty it with one command.',
           `The bell: when a character rings it, set the flag ${BELL} to rung. ${STOP_HERE} Two rats come from the dipping room. The module says the rats answer the bell because the chandler fed them at closing time.`,
+          // A schedule's lines go in the notes at the place it governs, not in the level's guidance.
+          `The stirges: the module rolls an even chance on each visit that stirges roost under the eaves over this room's door. This conversion rolled it once for three visits: ${ROOST_TEXT}. The count moves on each time the party returns to town and then starts again.`,
         ),
         coins: stated({ sp: 14 }),
         item_ids: [KEY],
@@ -349,7 +352,7 @@ cellar
         id: 'iron_bound_box',
         kind: 'treasure_cache',
         // The dead rat is the sign of the needle, and it stays true after the box is opened.
-        description: 'An iron-bound box sits on a shelf above the ladles. A dead rat lies beside its hasp, one forepaw swollen and black.',
+        description: 'An iron-bound box sits on a shelf. A dead rat lies beside its hasp, one forepaw swollen black.',
         referee_notes: `The box holds the seal of the chandlers' guild. A needle in the hasp pricks whoever opens it: 1d4 damage, and a save versus poison avoids it. The dead rat is this conversion's warning. A thief who inspects the box can find the needle and remove it.`,
         item_ids: [SEAL],
         trap: trap({ kind: 'treasure', trigger: 'open', damage_dice: '1d4', save: save('death') }),
@@ -414,7 +417,9 @@ const [apprenticeRises, apprenticeFalls] = creatureByTrigger({
 
 const triggers = [
   // A party that turns up unasked still gets the quest.
-  scenarioOnArrival(D, { quest: QUEST }),
+  // The fee note is on the trigger that starts the quest. A level's guidance is not on screen in
+  // town, where the quest is paid.
+  scenarioOnArrival(D, { quest: QUEST, fee: 'institution', payer: 'a guild' }),
   trigger(`${P}_arrival`, dungeonEntered(D), {
     consequences: [CRATES.set('stacked'), APPRENTICE.set('resting'), VISIT.set(VISITS[0]), EAVES.set(ROOST[0])],
     fired: `When the party first arrives at the chandlery, the game sets the flags the site runs on: ${CRATES} to stacked, ${APPRENTICE} to resting, ${VISIT} to ${VISITS[0]}, and ${EAVES} to ${ROOST[0]}.`,
@@ -514,16 +519,17 @@ export default {
         ground.build({
           entrance: [1, 2],
           wandering: wandering(1, 2, table),
+          // A level's guidance holds only what the referee needs wherever the party stands, in
+          // labelled parts in a fixed order. The schedule's lines are in the notes of the shop door's
+          // place, and the fee note is on the trigger that starts the quest.
           guidance: guide(
             [
               'By hand',
-              `Set the flag ${BELL} to rung (Story tab, with Show IDs on) when a character rings the shop bell. Set the flag ${CRATES} to moved when the party shifts the crates in the corner of area 2. To overrule the schedule of the eaves, set the flag ${EAVES} to roost or to empty.`,
+              `Set the flag ${BELL} to rung (Story tab, with Show IDs on) when a character rings the shop bell. Set the flag ${CRATES} to moved when the party shifts the crates in the corner of area 2.`,
             ],
-            ['The fee', feeNote('institution', 'a guild')],
-            [
-              'Background',
-              `${STOP_HERE} The stirges: the module rolls an even chance on each visit that stirges roost under the eaves. This conversion rolled it once for three visits: ${ROOST_TEXT}. The count moves on each time the party returns to town and then starts again. The rats: they keep to their nest in the north-east corner of area 2 and defend it. A party that leaves the corner alone crosses the room freely.`,
-            ],
+            ['Schedules', `Stirges roost under the eaves on some visits. The notes on the counter drawer in area 1 have the schedule. To overrule it, set the flag ${EAVES} to roost or to empty.`],
+            ['Wandering monsters', '1 in 6 every 2 turns, on the module\'s table.'],
+            ['Background', `${STOP_HERE} Rats nest in the north-east corner of area 2 and defend it. The chandler's takings are hidden behind their nest.`],
           ),
         }),
         cellar.build({

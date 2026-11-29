@@ -31,6 +31,7 @@ export const RULES = {
   'text-hedge': ['warn', 'Text that players read hedges. State what is seen.'],
   'text-machinery': ['warn', 'Text names the machinery: "flag" or "trigger" in players\' text, or "the engine", a quoted flag value, or an id in referee text.'],
   'text-fired-opening': ['warn', "A trigger's fired text doesn't open with its condition. A referee can read it before the trigger fires."],
+  'text-length': ['warn', "A text is longer than the house style sheet's limit for its element, in words: 250 for a level's guidance, 80 for a paragraph of referee notes, 60 for an area description, and so on down the sheet's Words column."],
   'text-area-name': ['warn', "An area name reads wrongly inside the sentence an app's feed puts it in."],
 };
 
@@ -43,6 +44,26 @@ const STYLE = {
   refereeMachinery: /\bthe (engine|checker|build|conversion team)\b/i,
   quotedValue: /\bto ['"\u2018\u201c][a-z0-9][a-z0-9-]*['"\u2019\u201d]/i,
   firedOpening: /^(When|While|Each time|Set the flag)\b/,
+  // Length limits, in words, from the Words column of the sheet's "Length limits by element".
+  limits: {
+    'area name': 4,
+    'area description': 60,
+    'feature description': 30,
+    'cache description': 20,
+    'gate message': 30,
+    'journal line': 45,
+    'quest name': 5,
+    'quest offer': 80,
+    'objective name': 8,
+    'objective progress': 25,
+    'quest completion': 40,
+    'monster display name': 3,
+    'item or valuable name': 4,
+    'referee notes, each paragraph': 80,
+    'level guidance': 250,
+    'trigger text': 90,
+    prompt: 60,
+  },
 };
 
 // Referee commands at bxapi 0.4.0, used when ref/catalogs/commands.json is missing.
@@ -54,6 +75,45 @@ const KNOWN_COMMANDS = [
 ];
 
 const cellKey = ([x, y]) => `${x},${y}`;
+// The number of words in a text.
+export const words = (text) => String(text).trim().split(/\s+/).filter(Boolean).length;
+
+// The element of the house style sheet that a string is, with its word count and its limit:
+// { element, count, limit }, or null for a string the sheet sets no limit for. `entry` is one
+// result of strings() in text.mjs.
+export function measure(entry, payload) {
+  const path = entry.path;
+  const c = entry.ctx;
+  let element = null;
+  let count = words(entry.text);
+  if (path.endsWith('.areas[].name')) {
+    element = 'area name';
+    // The count leaves out the key number or letter in brackets.
+    count = words(entry.text.replace(/\s*\([^)]*\)\s*$/, ''));
+  } else if (path.endsWith('.areas[].description')) element = 'area description';
+  else if (path.endsWith('.features[].description')) {
+    const level = payload.dungeons.find((d) => d.id === c.dungeon)?.levels.find((l) => l.number === c.level);
+    const all = level ? [...level.features, ...level.areas.flatMap((a) => a.features)] : [];
+    element = all.find((f) => f.id === c.feature)?.kind === 'treasure_cache' ? 'cache description' : 'feature description';
+  } else if (entry.field === 'gate refusal' || entry.field === 'gate success') element = 'gate message';
+  else if (path === '.triggers[].narrative.journal') element = 'journal line';
+  else if (path === '.quests[].name') element = 'quest name';
+  else if (path === '.quests[].narrative.offer' || path === '.quests[].objectives[].narrative.offer') element = 'quest offer';
+  else if (path === '.quests[].objectives[].name') element = 'objective name';
+  else if (path === '.quests[].objectives[].narrative.progress') element = 'objective progress';
+  else if (path === '.quests[].narrative.completion') element = 'quest completion';
+  else if (path === '.monsters[].display_name' || path === '.monsters[].display_name_plural') element = 'monster display name';
+  else if (path === '.items[].name' || path.endsWith('.valuables[].name')) element = 'item or valuable name';
+  else if (path.endsWith('.referee_notes')) {
+    element = 'referee notes, each paragraph';
+    count = Math.max(...entry.text.split(/\n\s*\n/).map(words));
+  } else if (path.endsWith('.guidance') && c.dungeon && !c.trigger && !c.quest) element = 'level guidance';
+  else if (path === '.triggers[].narrative.fired') {
+    const t = payload.triggers.find((x) => x.id === c.trigger);
+    element = t && t.consequences.length === 0 && !t.narrative?.journal ? 'prompt' : 'trigger text';
+  }
+  return element ? { element, count, limit: STYLE.limits[element] } : null;
+}
 
 // Every use of a flag in the payload: { key, value, how, where, owner }. `how` is 'set' (a
 // set_flag consequence), 'test' (a flag_equals condition), or 'answer' (a flag_set pattern).
@@ -381,6 +441,16 @@ export function lint(payload, parts, context) {
   const named = (text, words) => [...new Set(text.match(/[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*/g) ?? [])].filter((token) => words.has(token));
   for (const entry of strings(payload)) {
     const part = partOfString(entry);
+    const size = measure(entry, payload);
+    if (size && size.count > size.limit) {
+      const advice =
+        size.element === 'level guidance'
+          ? " Move what belongs to one place into the notes there, a procedure into a prompt, and a fee note onto the trigger that starts the quest."
+          : size.element === 'referee notes, each paragraph'
+            ? ' Break it into shorter paragraphs with notes().'
+            : ' A text over its limit usually holds something that belongs in another element.';
+      add('text-length', part, entry.label, `${size.element === 'referee notes, each paragraph' ? 'A paragraph of these notes is' : `This ${size.element} is`} ${size.count} words, and the limit is ${size.limit}.${advice}`);
+    }
     if (entry.who === 'players') {
       const keys = named(entry.text, flagKeys);
       const idsNamed = named(entry.text, ids);

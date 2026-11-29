@@ -46,7 +46,7 @@ function guideTrigger(name) {
 
 // The first scenario a patron offers, at the start of play. Replace this with the module's own way
 // of bringing work to the party.
-const [firstSite] = Object.keys(SCENARIOS);
+const firstSite = Object.keys(SCENARIOS).find((dungeonId) => manifest.flags.some((entry) => entry.key === FLAGS.scenario.key && entry.value === scenarioValue(dungeonId)));
 const firstScenario = firstSite ? scenarioValue(firstSite) : null;
 
 const triggers = [
@@ -89,7 +89,13 @@ export const flags = OWN;
 export const hidden = [];
 export const instructions = [];
 // The first hook has to name the flag, because nothing else can tell the referee how to begin.
+// A guide value is a list the referee asks for, so it runs past the limit for a prompt read as the
+// party walks in. Each list that is over the limit is accepted by name.
+const longLists = triggers
+  .filter((t) => t.id.startsWith('campaign_guide_') && t.narrative.fired.split(/\s+/).length > 60)
+  .map((t) => ({ rule: 'text-length', id: `trigger ${t.id} fired`, reason: 'A guide value is a reference list the referee asks for, not a prompt.' }));
 export const allow = [
+  ...longLists,
   { rule: 'machinery', id: 'hook 1', reason: `The first hook is the referee's only pointer to the guide before a trigger fires.` },
   { rule: 'text-machinery', id: 'hook 1', reason: 'The same hook has to say "flag".' },
 ];

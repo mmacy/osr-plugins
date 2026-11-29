@@ -13,7 +13,7 @@ Contents:
 - [What the engine can't hold](#what-the-engine-cant-hold)
 - [Changing the toolkit](#changing-the-toolkit)
 
-Every tool prints its usage with `--help`, exits with a status other than 0 when it fails, and prints an error that says what to do. A tool that talks to the bxapi server takes `--url <server>`. Without it, the tool uses `$BXAPI_URL`, and then `http://127.0.0.1:8651`.
+Every tool prints its usage with `--help`, exits with a status other than 0 when it fails, and prints an error that says what to do. A tool that talks to the bxapi server finds it in this order: `--url <server>`, then `$BXAPI_URL`, then `bxapi_url` in `workspace.json`, then `http://127.0.0.1:8651`. Record the run's server in `workspace.json` once, and no shell needs an export: `init-workspace.mjs --url <server>` writes it, and so does `tools/start-bxapi.sh` when it starts a server. A tool that falls back to the default port prints a warning, because on a shared machine that port can be someone else's server.
 
 `play.mjs`, `probe.mjs`, and the files under `play/` and `probes/` have their own documentation in their `--help` and in the skills that use them.
 
@@ -21,8 +21,7 @@ Every tool prints its usage with `--help`, exits with a status other than 0 when
 
 ```sh
 node tools/intake.mjs path/to/module.pdf      # the module as text and page images, in ref/
-tools/start-bxapi.sh 8655                     # a rules server of your own, or use one you were given
-export BXAPI_URL=http://127.0.0.1:8655
+tools/start-bxapi.sh 8655                     # a rules server of your own, recorded in workspace.json
 node tools/catalogs.mjs                       # ids and tables from the server, in ref/catalogs/
 node tools/crop.mjs 7 250 930 720 600 cellar --dpi 440   # a map, large enough to read
 node tools/grid.mjs cellar --detect           # where its grid is
@@ -121,6 +120,14 @@ node tools/grid.mjs cellar --pitch 110 --offset 50,46
 node tools/grid.mjs cellar-east --same-as cellar
 ```
 
+A bands file, for a map at 5 feet to the square where a room 25 feet wide (five squares) stands beside a passage 10 feet wide (two squares). Halving five squares gives a cell of two squares and a cell of three, and the passage is one cell:
+
+```json
+{ "first_column": 4, "columns": [2, 3, 2], "first_row": 0, "rows": [2, 2, 2] }
+```
+
+Read it as: cell column 0 covers source columns 4 and 5, cell column 1 covers 6, 7, and 8, and cell column 2 covers 9 and 10, the passage. Save it as `ref/crops/cellar-bands.json` and draw it with `node tools/grid.mjs cellar --pitch 110 --offset 50,46 --bands ref/crops/cellar-bands.json`. The heavier lines then fall where your cells' walls will be.
+
 The tool prints the mapping line for your trace sheet: the page, the pitch and origin on the page image, and the formula for a column and a row in this crop. It refuses a crop with fewer than 60 pixels to the square and prints the `crop.mjs` command that renders it again.
 
 Two things it doesn't do. `--detect` is a proposal from the thin lines of the image, and it can be fooled, so draw it and check two things: the drawn lines fall on the map's grid lines across the whole crop, and no line of the map's grid lies between two drawn lines. If one does, the true pitch is half or a third of the proposal. It doesn't draw a built level over the crop: compare the crop with the output of `build.mjs --maps`.
@@ -133,9 +140,10 @@ Starts a bxapi server that this run owns, in anonymous local mode. It runs from 
 
 It prints the process ID and writes it to `.build/bxapi-<port>.pid`. `--stop` stops the server this script started on that port. Never stop a server you didn't start.
 
+It records the server's address in `workspace.json` as `bxapi_url` when none is recorded, so every tool uses it. To use a server you were given, write its address there yourself and don't run this script.
+
 ```sh
 tools/start-bxapi.sh 8655
-export BXAPI_URL=http://127.0.0.1:8655
 tools/start-bxapi.sh --stop 8655
 ```
 
@@ -156,6 +164,19 @@ Saves what the server knows, so that you look up an id in a file and the helpers
 | `tools/base-monsters.json`, `base-equipment.json`, `base-spells.json` | Full templates, which `monsterCopy`, `itemCopy`, and `spellCopy` copy. |
 
 Run it at intake, and again whenever the server's engine version changes.
+
+### danger.mjs
+
+`node tools/danger.mjs <monster id> [<count>] --party <file> [--file <adventure.json>] [--front <n>|all]`
+
+Prints the margin of a fight, by the arithmetic of "Preserve relative danger" in the rule-systems reference: how long the monsters need to beat the party's front rank, divided by how long the party needs to beat the monsters. 3 or more is easy, 1.5 to 3 is fair, 0.75 to 1.5 is dangerous, and under 0.75 is a fight to avoid. The party file is one the play tool takes, and the server rolls each character from its seed. `--file` finds a bundled monster in a built adventure, and `--front` says how many characters the monsters can reach (2 by default, `all` for an open room).
+
+```sh
+node tools/danger.mjs ghoul 2 --party playtest/parties/standard-level-1.json
+node tools/danger.mjs mill_hound --file .build/mill.json --party playtest/parties/standard-level-1.json --front all
+```
+
+It uses average hit points and average melee damage, with no spells, ranks, initiative, or morale. It prints what changes a band without changing the arithmetic: sleep, an attack that takes a character out on one failed roll, and immunity to ordinary weapons. Use it to compare a creature before and after you restate it, then play the fight twice.
 
 ### build.mjs
 
@@ -340,6 +361,7 @@ Warnings:
 | `text-hedge` | "seems", "appears", "looks like", "what might be", "as if" in text players read. |
 | `text-machinery` | "referee", "flag", "trigger", "encounter", or "the game" in text players read. "The engine", "the checker", "the build", a quoted flag value, or an id in referee text. |
 | `text-fired-opening` | A trigger's `fired` text that doesn't open with "When", "While", "Each time", or "Set the flag". |
+| `text-length` | A text over the limit in words that the house style sheet's "Length limits by element" sets for its element: 250 for a level's guidance, 80 for a paragraph of referee notes, 90 for a trigger's text, 60 for a prompt or an area description, and so on. `dump-text.mjs` prints the count of every guidance, note, and trigger text, and of any other string that is over its limit. |
 | `text-area-name` | An area name that starts with an article or a verb, has a colon, or ends with a full stop. bxvtt handles a leading "The", and the house style still asks for names without one. |
 | `monster-numbers` | A bundled monster whose `ac` and `ac_ascending` disagree, whose `thac0` and `attack_bonus` disagree, whose attack row, saves, or `xp` don't match its hit dice by the server's tables, or whose fixed hit points are outside what its hit dice can roll. The message names the expected value. |
 | `monster-inherits` | A restated monster that keeps abilities, defences, categories, an alignment, a morale score, movement, or morale alternates from the monster it copies, without the copy saying so. |
@@ -353,20 +375,20 @@ The word lists of the text rules are the house style sheet's (`references/house-
 
 Every site imports from `src/<slug>/shared.mjs`, which also re-exports `tools/lib.mjs`. The comments in both files are the reference. This is the list.
 
-The run's settings, at the top of `shared.mjs`: `SCENARIOS` (for each dungeon with a scenario quest, `{ value, name }`: the scenario flag's value and the dungeon's name as a referee reads it), `FEES`, `COIN_UNITS` (the module's treasure units, an invented example until you fill it in from `ref/RULE-SYSTEM.md`), `GEM_TABLE`, `JEWELLERY_VALUE`, and `TREASURE_FACTOR`.
+The run's settings, at the top of `shared.mjs`: `SCENARIOS` (for each dungeon with a scenario quest, `{ value, name, site }`: the scenario flag's value, the dungeon's name as a referee reads it, and the site file that builds it, so that the entry stays out of the adventure until that site is in `SITES`), `FEES`, `COIN_UNITS` (the module's treasure units, an invented example until you fill it in from `ref/RULE-SYSTEM.md`), `GEM_TABLE`, `JEWELLERY_VALUE`, and `TREASURE_FACTOR`.
 
 | Group | Helpers |
 | --- | --- |
 | Levels (`lib.mjs`) | `new LevelBuilder({ dungeonId, number, mask })` with `.area(symbol, spec)`, `.door(cell, side, spec)`, `.open(cell, side)`, `.wall(cell, side)`, `.wallRun(cell, side, length)`, `.join(a, b)`, `.feature(spec)`, `.transition(spec)`, `.build({ entrance, wandering, guidance })`. `stairsPair(upper, lower)`, `passagePair(a, b)`, `transition(spec)`, `door(spec)`, `gate(condition, beats)`. |
-| Content (`lib.mjs`) | `monsters(lines, options)`, `feature(spec)`, `valuable(kind, name, value_gp, weight_coins, phrase)`, `coins(values)`, `trap({ kind, trigger, affects, ...effect })`, `save(category, on_save, modifier)`, `wanderingTable(id, label, level, rows)`, `narrative(beats)`, `hasItem(item_id, consumes)`. |
-| Dice at build time | `roller(seedText)` returns a function that gives a number from 0 up to 1, with `.die(sides)`, `.dice(count, sides)`, `.roll('2d4+1')`, `.chance(percent)`, `.pick(list)`, `.shuffle(list)`. `builtRoll(key, sides)`. `scheduleFromSeed(key, { visits, roll, fits })`. |
+| Content (`lib.mjs`) | `monsters(lines, options)`, `feature(spec)`, `valuable(kind, name, value_gp, weight_coins, phrase)`, `coins(values)`, `trap({ kind, trigger, affects, ...effect })`, `save(category, on_save, modifier)`, `wanderingTable(id, label, level, rows, { die })`, `narrative(beats)`, `hasItem(item_id, consumes)`. |
+| Dice at build time | `rolled(key, notation)` for dice the module leaves to the table, such as `rolled('mill.till', '1d6x5')`. `roller(seedText)` returns a function that gives a number from 0 up to 1, with `.die(sides)`, `.dice(count, sides)`, `.roll('2d4+1')`, `.chance(percent)`, `.pick(list)`, `.shuffle(list)`. `builtRoll(key, sides)`. `scheduleFromSeed(key, { visits, roll, fits })`. |
 | Monsters | `monsterCopy(baseId, options)`, `baseTemplate(baseId)`, `derivedNumbers(hitDice)`, `classNumbers(classId, level)`, `attack(name, damage, { count })`, `ability(tag, name, prose)`, `abilityFrom(baseId, tag)`, `inherited(copyId)`, `bundleMonster(template)`, `NO_TREASURE`. |
 | Items and spells | `gearItem(id, name, extra)`, `itemCopy(baseId, { id, name, changes })`, `spellCopy(baseId, { id, name, changes })`, `bundleSpell(template)`. |
 | Treasure | `hold(key, piles)`, `gems(key, count, names)`, `gemOf(value_gp, name, phrase)`, `jewellery(key, names, phrases)`, `stated(coins)`, `statedValuable(kind, name, value_gp, weight_coins, phrase)`. |
 | Flags | `flag(key, values, { owner })`, `exportFlags(...flags)`, `countedValues(names, meaning, extra)`, `FLAGS`, `readFlags()`, `flagGuide(moduleName, source)`. |
 | Patterns and conditions | `areaEntered(dungeon, level, area)`, `levelEntered(dungeon, level)`, `dungeonEntered(dungeon)`, `townEntered()`, `monsterDefeated(template)`, `itemAcquired(item)`, `flagSet(keyOrFlag, value)`, `flagEquals(keyOrFlag, value)`, `clause(pattern, conditions)`. |
 | Consequences | `setFlag(keyOrFlag, value)`, `spawn(template, count, distance)`, `grantItem`, `takeItem`, `grantCoins`, `takeCoins`, `awardXp`, `doorState(dungeon, level, cell, side, state)`, `revealDoor(dungeon, level, cell, side)`, `placeParty`, `advanceTime`, `endEncounter(outcome, resolve_area)`. |
-| Triggers and quests | `trigger(id, when, { conditions, consequences, repeatable, fired, journal })`, `onFlag(id, keyOrFlag, value, options)`, `prompt(id, when, text)`, `objective(id, name, when, { progress, offer, hidden, reveal_when })`, `scenarioOffered(dungeonId)`, `scenarioOnArrival(dungeonId, { quest, place })`, `scenarioValue(dungeonId)`, `scenarioName(dungeonId)`, `fee(kind)`, `feeNote(kind, who)`. |
+| Triggers and quests | `trigger(id, when, { conditions, consequences, repeatable, fired, journal })`, `onFlag(id, keyOrFlag, value, options)`, `prompt(id, when, text)`, `objective(id, name, when, { progress, offer, hidden, reveal_when })`, `scenarioOffered(dungeonId)`, `scenarioOnArrival(dungeonId, { quest, place, fee, payer, more })` (pass `fee` to put the fee note in that trigger's text, which is where it belongs), `scenarioValue(dungeonId)`, `scenarioName(dungeonId)`, `fee(kind)`, `feeNote(kind, who)`. |
 | Larger patterns | `creatureByTrigger({..., conditions })` for a creature a trigger brings in, `hiddenSpace(level, { symbol, area, doors, reveal, requires })` for a hidden cache, `counter({...})` for a count that moves on an event. |
 | Text and wandering | `notes(...paragraphs)`, `guide(...[label, text])`, `STOP_HERE` (the sentence that ends what a referee who is also playing should read: put what the referee does before it and the secret after it), `NO_WANDERING`, `wandering(chance_in_six, interval_turns, table)`. |
 
@@ -374,7 +396,9 @@ Three rules for using them:
 
 - Never put a built-in monster id straight into an encounter, a spawn, or a wandering table. A built-in monster rolls carried treasure of its own. Use a copy.
 - Never use `Math.random` or the clock. Two builds must give the same document, so every roll comes from `roller` with a fixed string.
-- Never type a coin amount the module gives in a unit. Fill in `COIN_UNITS` once and call `hold` with a key of its own for each cache.
+- Never type a coin amount the module gives in a unit. Fill in `COIN_UNITS` once and call `hold` with a key of its own for each cache. For dice in a room's key, such as "3d6 sp", use `stated({ sp: rolled(key, '3d6') })`.
+- A valuable has one of two kinds, `gem` and `jewellery`. An art object, a bale of cloth, or a bar of metal is `jewellery` with a name that says what it is, and `statedValuable` refuses any other kind.
+- A wandering table covers the rolls 1 to 20 in order, with no gap and no empty row, because the game rolls a d20 on every table. For the module's d6 or d8 table, keep its own numbers and pass the die: `wanderingTable(id, label, 1, rows, { die: 6 })` spreads the rows over the 20 rolls. A row can't be conditional, and "no encounter" can't be a row: lower the level's chance in six, or make the conditional result a flag the referee sets.
 
 To restate a creature from another rule system, pass `hd`, `ac`, `attacks`, and each of `abilities`, `defenses`, `categories`, `alignment`, `morale`, `movement`, and `morale_alternates` to `monsterCopy`. `hd` sets the attack row, the saves, and the experience value from `ref/catalogs/tables.json`. A copy keeps the base monster's seven inherited fields unless you replace each or pass `'keep'`, and the lint warns about a restated creature that keeps one without either.
 
@@ -396,4 +420,4 @@ The tools are copied into the workspace so that a run can patch them. Record eve
 
 `lib.mjs`, `build.mjs`, and `check.mjs` are derived from `adventures/tools/` in [mmacy/bxvtt](https://github.com/mmacy/bxvtt), which is MIT licensed. Each file's header says what changed, and `check.mjs` marks each change "Local change". mmacy/bxvtt#103 lists the defects of the original.
 
-To remove the example site, delete `src/<slug>/sites/example.mjs`, its name in `SITES` (`index.mjs`), and its line in `SCENARIOS` (`shared.mjs`). The lint tells you if you forget the last.
+`src/<slug>/sites/example.mjs` stays in the workspace for the whole run, as the model builders copy. When the first real site builds, take `'example'` out of `SITES` in `index.mjs` and change nothing else. The example then goes on building alone with `node tools/build.mjs --site example`, and its line in `SCENARIOS` is left out of the adventure, because that line names a site that is no longer in `SITES`.

@@ -40,7 +40,7 @@ In all three an unarmoured person has armour class 10, movement is written in in
 | No morale (first edition and OSRIC stat lines) | Assign one, as the method says. |
 | Alignment | Use the built-in creature's. Otherwise evil is `chaotic`, good is `lawful`, and the rest are `neutral`. |
 | "Hit only by +1 or better weapons" | `defenses` with `harmed_only_by: ['magic']`, and `'silver'` added if silver also works. The engine doesn't grade the bonus, so a creature that needs +2 is hurt by any magic weapon. Record it. |
-| Regeneration | `abilityFrom('troll', 'regeneration')`, with its `per_round` and `delay_rounds` changed. |
+| Regeneration | `abilityFrom('troll', 'regeneration')`, with its `per_round` and `delay_rounds` changed. A creature that rises after death as a troll does keeps `revive`, with a die whose lowest roll is 2. One that rises unless its remains are burned can't be written with the ability: see the rows in [dcc.md](dcc.md#special-properties). |
 | Poison that kills on a failed save | The `poison` ability. A bonus to the save goes in `save_modifier`. |
 | Poison that deals damage, weakens, or is graded by type | Add its damage to the attack, or drop it. It is not the engine's poison. |
 | Level drain | `abilityFrom('wight', 'energy_drain')`, with `levels` changed for a drain of two, and `'energy_drain'` in the attack's `effects`. |
@@ -133,6 +133,7 @@ What would change the default: a pilot in which the restated fights land a band 
 
 These statements come from memory of the rulebooks and were not confirmed against an open text on 2026-11-28. Check each in the module's own rulebook before a row of the sheet depends on it.
 
+- Every row of the conversion table that sets an ability's `params`, apart from regeneration, which probes cover. Each was accepted by the server at osrlib 2.13.0 and none was fought.
 - OSRIC's coin table. First edition's ratios were confirmed, and OSRIC may print others.
 - Whether an OSRIC stat line gives a morale figure.
 - The direction of the second edition morale roll. Its 2 to 20 scale and its 2d10 roll were confirmed, and the halving rule above is this conversion's.

@@ -177,10 +177,26 @@ export function passagePair(a, b, { requires = null } = {}) {
 }
 
 // A wandering table: `rows` lists [first roll, last roll, name, monster ids or 'npc:basic', count].
-// The rolls must cover 1 to 20 in order.
-export function wanderingTable(id, label, level, rows) {
+// The game rolls a d20 on every table, so the rows must cover the rolls 1 to 20 in order, with no
+// gap and no empty row. For a module's table on another die, pass the die and give the rows in the
+// module's own numbers: wanderingTable(id, label, 1, rows, { die: 6 }). The helper spreads them
+// over the 20 rolls as evenly as it can, so on a d6 each row gets 3 or 4 rolls of the 20 and the
+// odds shift a little. A row can't be conditional, and "no encounter" can't be a row: lower the
+// level's chance in six to carry it, or give the roll to a neighbouring row and say so in the
+// level's guidance.
+export function wanderingTable(id, label, level, rows, { die = 20 } = {}) {
   const out = [];
-  for (const [from, to, name, what, count] of rows) {
+  if (!Number.isInteger(die) || die < 2 || die > 20) {
+    throw new Error(`wandering table ${id}: die must be a whole number from 2 to 20. For a d100 table, group the percentages into 20 steps of 5 and write the rows as rolls 1 to 20.`);
+  }
+  // Roll r of the module's die covers the d20 rolls from spread(r - 1) + 1 to spread(r).
+  const spread = (roll) => Math.round((roll * 20) / die);
+  const covered = rows.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i));
+  if (die !== 20 && (covered.length !== die || covered.some((roll, index) => roll !== index + 1))) {
+    throw new Error(`wandering table ${id}: with die ${die}, the rows must cover the rolls 1 to ${die} in order with no gap, and they cover ${covered.join(', ') || 'nothing'}.`);
+  }
+  for (const [first, last, name, what, count] of rows) {
+    const [from, to] = die === 20 ? [first, last] : [spread(first - 1) + 1, spread(last)];
     for (let roll = from; roll <= to; roll += 1) {
       const entry =
         typeof what === 'string' && what.startsWith('npc:')
@@ -196,7 +212,9 @@ export function wanderingTable(id, label, level, rows) {
     }
   }
   if (out.length !== 20 || out.some((row, index) => row.roll !== index + 1)) {
-    throw new Error(`wandering table ${id} must cover the rolls 1 to 20 in order, and it covers ${out.length} rolls`);
+    throw new Error(
+      `wandering table ${id}: the game rolls a d20 on every table, so the rows must cover the rolls 1 to 20 in order with no gap, and these cover ${out.length} rolls (${out.map((row) => row.roll).join(', ') || 'none'}). For the module's d6 or d8 table, keep its own numbers and pass { die: 6 } or { die: 8 } as the last argument.`,
+    );
   }
   return { id, label, min_level: level, max_level: level, rows: out, overrides_applied: [] };
 }

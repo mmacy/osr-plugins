@@ -113,7 +113,7 @@ Ask each builder to play its own part as a player, with `node tools/play.mjs`, b
 ## Scratch space, locks, and servers
 
 - Each agent uses `scratch/<its name>/` for its own scripts and notes. Agents that shared one scratch directory overwrote each other's files, and a playtester saw another's notes.
-- Each playtester's games live in its own slot under `.build/play/<slot>/`.
+- Each playtester's games live in its own slot under `.build/play/<slot>/`. An agent ends only its own slots, with `play.mjs <slot> end`. Every game on the server carries the adventure's name, so an agent that cleans up by name deletes other agents' games. This happened once.
 - Long commands, above all the checker on the full document, run through `tools/heavy.sh`, which takes a machine-wide lock. The checker stops itself after `CHECK_MINUTES`. A validate call or a play session is light and needs no lock.
 - Don't build the full document while a builder is mid-edit. Build parts alone during a round, and build the whole at the end of it.
 

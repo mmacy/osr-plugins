@@ -49,7 +49,7 @@ Each phase ends with a condition. Don't start the next phase until it holds.
 
 ### 1. Intake
 
-Ask the owner the questions that change the work, create the workspace, extract the module, get a rules server, dump the catalogs, and run the probes. Details and the exact questions: [references/intake-and-survey.md](references/intake-and-survey.md).
+Ask the owner the questions that change the work, create the workspace, extract the module, get a rules server, dump the catalogs, and run the probes. Open the PDF's first page for the adventure's name before you create the workspace. If you get it wrong, change `name` in `workspace.json` afterwards. Details and the exact questions: [references/intake-and-survey.md](references/intake-and-survey.md).
 
 ```sh
 node "${CLAUDE_SKILL_DIR}/scripts/init-workspace.mjs" <workspace> --slug <adventure-slug> --name "<Adventure name>" --pdf <path to the PDF>
@@ -81,6 +81,8 @@ Done when: every page of the module is assigned to a part or listed as not carri
 ### 3. Pilot
 
 Take one site through the whole method before anyone else starts: build, check, audit, play blind, fix, play again. Choose a site of middling size that has a map, a fight, a treasure, and a secret.
+
+A site is one source file, and the levels of one dungeon can't be split between files. So when the module has a single mapped site, that site is the pilot, whole. If it is too large to build before anyone has played anything (more than about fifteen keyed locations), build its first level or one self-contained wing as the pilot, play that, and then extend the same file.
 
 The pilot is where a wrong brief costs one builder a round, not six. What it teaches goes into `BRIEF.md` and `DECISIONS.md`. It also tests the toolkit on this module and this engine version.
 

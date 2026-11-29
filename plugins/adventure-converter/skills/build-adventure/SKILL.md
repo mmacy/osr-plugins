@@ -49,26 +49,34 @@ Do steps 2 and 3 before you write any code. Most rework in a conversion comes fr
 
 ## Read first
 
-Read in this order. Each item changes how you read the next.
+Read little before the statement table, and the rest when a step needs it. The long references are for looking things up. A builder who reads them all first spends most of a session on reading and meets the same rule in several files.
+
+Before the statement table, read these, in this order:
 
 1. `BRIEF.md`, then every section of `DECISIONS.md` that names your part or that applies to everyone.
 2. The module's pages for your site, twice:
    - As text. `ref/module-text.txt` keeps the layout of the page, and `ref/module-text-flow.txt` has the same text in reading order. Each page starts with a line such as `===== PDF page 7 =====`, and `printed_page_offset` in `ref/source.json` relates that number to the one printed on the page. Search the whole file for your site's name as well, because rumours, random tables, and other sites refer to it.
    - As images, in `ref/pages/` and `ref/crops/`. Text loses bold and italics, and a module can use either to carry meaning: `ref/emphasis.txt` and `ref/formatting-cues.txt` list where. Read the image of every page you take a statement from, and every map and sketch.
-3. `ref/RULE-SYSTEM.md`, and [rule-systems.md](../adventure-format/references/rule-systems.md) if the module isn't B/X. The module's hit dice, armour class, saves, and treasure units might not mean what they mean in the game.
-4. [who-reads-what.md](../adventure-format/references/who-reads-what.md). Read it whole. It decides where every sentence goes, and a mistake shows the players a secret.
-5. [engine-behaviour.md](../adventure-format/references/engine-behaviour.md). Read at least the sections on encounters, doors and traps, and light and sight.
-6. `tools/README.md`, then `src/<slug>/shared.mjs` and `src/<slug>/sites/example.mjs`. The first has every command, the site contract, and the list of helpers. The example is a working site that uses most of them. Copy its shape, not its content.
-7. The catalogs in `ref/catalogs/`, for the ids of monsters, magic items, equipment, and spells.
+3. `ref/RULE-SYSTEM.md`, for what the module's hit dice, armour class, saves, and treasure units become in the game.
+4. [rules-at-a-glance.md](references/rules-at-a-glance.md): one page with the rules a builder can't skip, each with the place where it is explained. Keep it open while you build.
 
-Read these when you reach the step that needs them:
+Read this skill as far as "Draw the map" now, and each later section when you reach its step. Read each of these at its step, and only the part named:
 
-- [patterns.md](../adventure-format/references/patterns.md): before step 6. It has the authoring patterns in the order a builder needs them, each with its reason and when not to use it.
-- [maps.md](../adventure-format/references/maps.md): before step 4, when the module gives your site a map.
-- [small-sites.md](references/small-sites.md): before step 3, when the module gives your site a paragraph or a page and no map.
-- [fun.md](references/fun.md): before step 3, and again as a checklist at step 14.
-- [The adventure-text skill](../adventure-text/SKILL.md): before step 10.
-- [site-account.md](references/site-account.md): before step 15. Its statement table is the one you start at step 2.
+| Step | Read | Why then |
+| --- | --- | --- |
+| 3 | [small-sites.md](references/small-sites.md), when the module gives your site no map. [fun.md](references/fun.md), items 1 to 4. | They decide the shape of the map. |
+| 4 | [maps.md](../adventure-format/references/maps.md), when the module gives your site a map. `src/<slug>/sites/example.mjs`, whole. "The site contract" and "Helpers in shared.mjs" in `tools/README.md`. | The example is a working site that uses most helpers. Copy its shape, not its content. Open `shared.mjs` at a helper when you need its options, not from top to bottom. |
+| 5 | [who-reads-what.md](../adventure-format/references/who-reads-what.md), "The fields, one by one" and "What follows for an author". | It decides where every sentence goes, and a mistake shows the players a secret. |
+| 6 to 9 | The section of [patterns.md](../adventure-format/references/patterns.md) that the step names. | Each pattern has its reason and when not to use it. |
+| 10 | [The adventure-text skill](../adventure-text/SKILL.md). | It has the bar for every string. |
+| 14 | `tools/play/README.md`, and [fun.md](references/fun.md) as a checklist. | |
+| 15 | [site-account.md](references/site-account.md). | |
+
+Look these up when a question comes, and don't read them through:
+
+- [engine-behaviour.md](../adventure-format/references/engine-behaviour.md): when the game does something you didn't expect, and before you rely on a behaviour that the one-page rules don't cover.
+- [rule-systems.md](../adventure-format/references/rule-systems.md): when the module isn't B/X and `ref/RULE-SYSTEM.md` has no answer for a creature or a treasure.
+- The catalogs in `ref/catalogs/`: for the ids of monsters, magic items, equipment, and spells.
 
 ## Write the statement table before any code
 
@@ -110,17 +118,16 @@ If you can't write the second sentence, the site is a forced fight, and no later
 
 For a mapped site, follow [maps.md](../adventure-format/references/maps.md), and keep its trace sheet in `notes/<site>-trace.md`. For an unmapped one, follow [small-sites.md](references/small-sites.md). These rules hold for both:
 
-- **Every cell the party can stand on belongs to an area with a name and a sentence or two.** A corridor, a trail, and an approach are areas. A cell in no area has no text at all, and a long run of them reads as an empty game. The build with `--maps` lists the cells in no area.
-- **A keyed encounter that doesn't attack at once lives in a one-cell area.** An encounter that ends without a defeat opens again on every step inside its area (osrlib-python issue 476). The lint rule `reopening-encounter` enforces this for every stance but `attacks`.
-- **A thing the party must find or act on is in a one-cell area of its own.** bxvtt 0.7.0 lists a feature from every cell of its area, so a larger area doesn't say where the thing is.
+- **Apply rules 4 to 11 of [rules-at-a-glance.md](references/rules-at-a-glance.md).** They say which things need a one-cell area, what a one-cell area costs in a fight, where a trap may sit, and how an area is named.
+- **Decide each one-cell area against the fight.** A creature that waits, talks, or defends its place needs a one-cell area, and the fight there is two characters wide. Where the module's fight is in the open, key the creature in the whole room with `stance: 'attacks'` and give the players their decision one area earlier.
 - **Put an approach area in front of every place where something waits.** It is where the players get their decision.
 - **A level has one entrance.** A site with several ways in needs an outside area that leads to all of them.
 - **A way that opens on a condition outdoors is a gated passage, not a door.** The game's lines about doors read badly in a wood or a marsh. Use `passagePair`. A passage needs one walled cell between its two ends.
-- **No `stuck: true` on a level that makes no wandering checks.** Forcing a door makes noise, and noise causes a check even at 0 in 6 (osrlib-python issue 494). The lint rule is `stuck-door`.
+- **Don't put the only way to something through a trapped area, and don't open a hidden space off a trapped cell.** The trap rolls again on each entry until it springs.
 
 Then check it:
 
-1. Run `node tools/build.mjs --site <site> --maps`. It prints the number of the area in every cell, then each area with its size, features, and exits. Compare it with the module's map, exit by exit.
+1. Run `node tools/build.mjs --site <site> --maps`. It prints the number of the area in every cell, then each area with its size, features, and exits, then the cells in no area. Compare it with the module's map, exit by exit.
 2. Count the commands of the main route, from the entrance to the far point and back. If connecting cells are more than about a third of it, shorten them and keep their shape. Rooms keep their size.
 3. Give each area a name that reads inside the sentence "The party enters the ...", which is how bxvtt 0.7.0 prints it: no leading article, no colon, no full stop, and a key number after the name, in brackets, as in "Flour store (4)". `dump-text.mjs` prints each name inside that sentence.
 
@@ -223,17 +230,11 @@ Build triggers with `trigger`, `onFlag`, and `prompt`. Use a whole-pattern helpe
 | A roll the module makes on each visit, or some of the time | `scheduleFromSeed`, `builtRoll` | "Roll each visit" |
 | A reminder to the referee at a place | `prompt` | "Referee prompts" |
 
-The rules that cost the most to learn:
+Rules 20 to 26 of [rules-at-a-glance.md](references/rules-at-a-glance.md) are the trigger rules that cost the most to learn. Read them again now. Three of them decide the order you write triggers in:
 
-- **A condition tests only that a flag equals a value** (osrlib-python issue 485). "Not yet" needs a value of its own, set by a once-only trigger on first arrival.
-- **Triggers on one event fire in document order, and each tests its conditions at its turn.** A chain of steps is listed last step first, or one arrival runs the whole chain. `counter` does this for you.
-- **The game writes a trigger's journal entry after everything its consequences cause.** When the players must read a line before the game's own line, put the line on a first trigger with no consequence, and the consequences on a second trigger on the same event. The lint rule `journal-and-spawn` refuses a journal line on a trigger that spawns.
-- **A trigger on entering an area fires only when the party comes in from outside it.**
-- **A spawn fails in town.** The trigger still fires and still writes its journal entry.
-- **Count on `townEntered()`, not on arrival at a site.** A referee's placement of the party also counts as an arrival.
-- **Don't set another part's flag straight from an arrival or an area.** Set a flag of your own, and answer it with a trigger that sets the other part's flag. Then the referee has one flag that causes the event by hand, and the other part's builder has one trigger id to watch.
-- **A trigger's `fired` text is read before it fires as well as after**, in bxvtt 0.7.0. Open it with "When", "While", "Each time", or "Set the flag" (lint rule `text-fired-opening`).
-- **Put nothing in `narrative.guidance` on a trigger, a quest, or an objective.** No event carries it (lint rule `narrative-guidance`).
+- A chain of steps on one event is listed last step first, or one arrival runs the whole chain.
+- A line the players must read before the game's own line goes on a first trigger with no consequence, and the consequences go on a second trigger on the same event.
+- A once-only trigger on first arrival sets every flag value that means "not yet".
 
 Wherever the referee must act at a particular spot, add a prompt, and tag it in your `instructions` export with the command the referee needs:
 
@@ -253,7 +254,7 @@ If the module gives your site a scenario, a hook, or a patron, it is a quest. "Q
 2. Write each objective with `objective(...)`, on something the game can detect: an area entered, an item acquired, a monster defeated, a flag set, `townEntered()` with a condition.
 3. Objectives are visible unless a name would spoil a surprise. Word them by place or by task, in the imperative.
 4. A quest never says the party learned something the game didn't show it. If the scenario is "find out what happened", put the answer where the party can find it, and complete the objective there.
-5. Where the module says the party is hired and names no sum, the reward is `fee(kind)`, and `feeNote(kind, who)` in the level guidance says that the amount is the conversion's. `FEES` in `shared.mjs` has the kinds. Where the module names a sum, pay that sum. A quest that pays ends in town.
+5. Where the module says the party is hired and names no sum, the reward is `fee(kind)`, and `feeNote(kind, who)` says that the amount is the conversion's. Put the note in the `fired` text of the trigger that starts the quest, which for a site is the one `scenarioOnArrival` makes: pass it `fee` and `payer`, as in `scenarioOnArrival(D, { quest: QUEST, fee: 'community', payer: 'a village' })`, and it writes the note there. It doesn't go in level guidance, because the quest is paid in town, where no level's guidance is on screen. `FEES` in `shared.mjs` has the kinds. Where the module names a sum, pay that sum. A quest that pays ends in town.
 6. The offer names its speaker in its first sentence, in the patron's own voice, and the quest has a `speaker` (lint rule `offer-speaker`). bxvtt 0.7.0 prints the offer with no speaker (bxvtt issue 108).
 7. The completion line says what changed for the people who asked.
 8. `concludes_adventure` is false unless the brief says your site ends the adventure.
@@ -266,7 +267,8 @@ Follow [the adventure-text skill](../adventure-text/SKILL.md). Its house style s
 - A journal entry says "the party", records only what the party knows, and stays true whichever way the event came about.
 - Text for the referee names what the referee's screen shows: the control, and the name to search for. Never an id.
 - Every "by hand" instruction is one the app can carry out. Search your referee text for "by hand", "yourself", "apply", and "rule". No command wounds or heals a character, sets a monster's hit points, or sets a stance (osrlib-python issue 482). If the instruction needs one, mechanise it or write "The game can't do this" and what the referee does instead. "What the game can't do by hand" in patterns.md has the choices.
-- Level guidance is one block of labelled parts, built with `guide(...)`. Put first what the referee must do by hand, and last a part that lists what the conversion added.
+- Level guidance is one block of labelled parts, built with `guide(...)`, of 250 words or fewer. It is on the referee's screen the whole time the party is on the level, so it holds only what the referee needs wherever the party stands. "Level guidance" in [referee-text.md](../adventure-text/references/referee-text.md) fixes its six parts and their order: by hand, the players see, across the level, schedules, wandering monsters, background.
+- The list of what the conversion added is not in the guidance. Label each addition where it is stated, in that feature's notes or that trigger's `fired` text, and list them all in the account. A schedule's lines go in the notes of a feature at the place the schedule governs, and a flag the referee sets at one spot goes in a prompt there.
 
 ## Tell the tools about your site
 
@@ -329,7 +331,7 @@ What each kind of change needs afterwards:
 
 | You changed | Run |
 | --- | --- |
-| Text only | `build.mjs --site <site>`, then `dump-text.mjs`. No checker run. |
+| Text only | `build.mjs --site <site>`, then `dump-text.mjs`. No checker run, and no new play-through: see below. |
 | One trigger or quest | The same, then `check.mjs .build/<site>.json --only <id prefix>`. |
 | A map, a door, an encounter, or several triggers | The build with `--maps`, then the whole check. |
 | Your flags | The build, then `flags.mjs`. |
@@ -344,6 +346,8 @@ When a check fails, look for these first:
 | An area is unreachable | A missing `open()` or `join()` between two symbols in the mask. |
 | A transition leads off the map | A passage without its walled cell, or without its return leg. Use `passagePair`. |
 
+A change to text alone doesn't make your play-through stale. You owe each changed string one reading in place, in a new slot on the new build: walk to it, or put the party there under the referee's hat with `ref do` and a `place_party` command. You owe a full play-through again, from the entrance, after a change to the map, an encounter, a treasure, a gate, or what a trigger does. Say in your report which build you played in full and which strings you read on the last one.
+
 The checker proves that the machinery runs. Its party is level 8 with 600 hit points, so it can't tell you whether a fight is fair, what the players are shown, or whether the site is any good.
 
 ## Play your site as a player
@@ -352,6 +356,7 @@ Do this before every report. It finds what no check and no review can.
 
 ```sh
 node tools/play.mjs <slot> new --party playtest/parties/standard-level-1.json <seed> --adventure .build/<site>.json
+node tools/play.mjs <slot> prepare
 node tools/play.mjs <slot> do '{"command_type":"enter_dungeon","dungeon_id":"<dungeon id>"}'
 node tools/play.mjs <slot> light
 node tools/play.mjs <slot> go n n e
@@ -363,13 +368,14 @@ node tools/play.mjs <slot> end
 `tools/play/README.md` has every verb. Start your slot names with your own name, because every agent's slots share one directory.
 
 1. Start a game on your site's build with the standard first-level party. It has the classes a real table brings, with two spell casters.
-2. Walk in from the entrance on the players' side only. `go` stops at anything new. At each stop, read what the screen shows before you go on.
-3. At each encounter, try what the text invites before you fight. `help` lists what is legal, such as `wait`, `parley`, and `evade`, and `do` sends it. Then fight one fight to the end with `battle`.
-4. Use `ref` verbs only where a referee must act, and open each use with `ref note`. Each one is a prompt you haven't written yet, a mechanism you could build, or a limit to state.
-5. Play each order of events that your flags allow. If a thing can be done before or after another, do it both ways. `fork` copies a game at a decision, so you can take both branches.
-6. Go back to town and read what the quest says.
-7. Run `log --counts`. Read the new-text commands, the longest empty run, the walk and act totals, and the hat occasions.
-8. Start a new slot after every rebuild, because a game keeps the adventure it started with. End your games when you finish.
+2. Run `prepare` before the party leaves town. A new party has no spell memorized, and a play without spells measures a party the module isn't for. `prepare` rests a night, prepares each caster's spells from the party file, and prints the clock and the hour the party would arrive at each site. The night moves the clock, so check that hour against what your site expects on a first visit. `sheet` prints the mode each memorized spell takes, and a `cast` order names the mode when the spell has more than one.
+3. Walk in from the entrance on the players' side only. `go` stops at anything new. At each stop, read what the screen shows before you go on.
+4. At each encounter, try what the text invites before you fight. `help` lists what is legal, such as `wait`, `parley`, and `evade`, and `do` sends it. Then fight one fight to the end with `battle`. The scene line "N can fight side by side here" says how wide the fight is on that cell.
+5. Use `ref` verbs only where a referee must act, and open each use with `ref note`. Each one is a prompt you haven't written yet, a mechanism you could build, or a limit to state.
+6. Play each order of events that your flags allow. If a thing can be done before or after another, do it both ways. `fork` copies a game at a decision, so you can take both branches.
+7. Go back to town and read what the quest says.
+8. Run `log --counts`. Read the new-text commands, the longest empty run, the walk and act totals, and the hat occasions.
+9. Start a new slot after every rebuild, because a game keeps the adventure it started with. End your games when you finish.
 
 Then run the checklist in [fun.md](references/fun.md) against what you saw. Fix what fails, and play again.
 
@@ -377,7 +383,7 @@ When something on the screen looks wrong, find out whether it is the game's, the
 
 ## Write the account
 
-Write `notes/<site>.md` from `notes/TEMPLATE.md`, as [site-account.md](references/site-account.md) says, from the built document and not from memory. The owner reads its list of additions to decide what to strike, so the list is complete or it is useless.
+Write `notes/<site>.md` from `notes/TEMPLATE.md`, as [site-account.md](references/site-account.md) says, from the built document and not from memory. Until someone has played your part blind, "How it played" holds your own plays and says so. The owner reads its list of additions to decide what to strike, so the list is complete or it is useless.
 
 ## Report to the lead
 
@@ -389,7 +395,7 @@ Send one report, in this order:
 4. **Departures.** Anything you did differently from the brief or a ruling, and every `allow` entry, with the reason. The lead accepts or reverses each.
 5. **Additions.** Everything a reader of the module wouldn't find in it.
 6. **Flags.** What changed since your last report: keys, values, and trigger ids.
-7. **How it played.** What you played, the counts from `log --counts`, and what it was like, with the feed lines that show it.
+7. **How it played.** What you played, by build hash and seed, the counts from `log --counts`, and what it was like, with the feed lines that show it.
 8. **Defects and limits** in the helpers, the tools, the game, or the format, each with where it is, how to reproduce it, and the fix you propose.
 
 ## What done means
@@ -397,7 +403,7 @@ Send one report, in this order:
 - [ ] Every row of the statement table is carried, and the account says how.
 - [ ] The build validates, the lint has no error, and you have decided every warning.
 - [ ] The checker passed on the build whose hash you report, and you can explain every note.
-- [ ] You played the site as a player on that build, in each order of events, and the checklist in [fun.md](references/fun.md) holds.
+- [ ] You played the site as a player, in each order of events, on that build or on one that differs from it only in text, and the checklist in [fun.md](references/fun.md) holds. You read every string changed since in place.
 - [ ] Every cell the party can stand on has text.
 - [ ] No text for players states a secret, says "you", or is false after the site is cleared.
 - [ ] Every instruction to the referee names a control the app has, or says the game can't.

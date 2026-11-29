@@ -67,7 +67,24 @@ export function readJson(path, hint) {
 
 export const shortHash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 10);
 
-export const serverUrl = (options = {}) => options.url ?? process.env.BXAPI_URL ?? DEFAULT_URL;
+// The server's address: --url, then $BXAPI_URL, then `bxapi_url` in workspace.json, then the
+// default. The default port can belong to someone else's server on a shared machine, so a tool
+// that falls back to it says so.
+let warnedDefault = false;
+export function serverUrl(options = {}) {
+  if (options.url) return options.url;
+  if (process.env.BXAPI_URL) return process.env.BXAPI_URL;
+  const file = at('workspace.json');
+  const recorded = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).bxapi_url : null;
+  if (recorded) return recorded;
+  if (!warnedDefault) {
+    warnedDefault = true;
+    console.error(
+      `warning: no --url, no $BXAPI_URL, and no "bxapi_url" in workspace.json, so this uses the default ${DEFAULT_URL}. If that is not this run's server, stop, and record the right one: add "bxapi_url": "http://127.0.0.1:<port>" to workspace.json.`,
+    );
+  }
+  return DEFAULT_URL;
+}
 
 // A small client for the bxapi server. A request that can't connect stops the tool with a message
 // that says how to get a server.
