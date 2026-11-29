@@ -353,10 +353,14 @@ class Session {
 
   async place(dungeonId, levelNumber, position, facing = 'north') {
     await this.calm();
-    return this.must({
+    const outcome = await this.must({
       command_type: 'place_party',
       location: { kind: 'dungeon', dungeon_id: dungeonId, level_number: levelNumber, position, facing },
     });
+    // From osrlib 2.18.0 a placement fires the area_entered triggers of the area it lands in, and
+    // one that spawns monsters opens an encounter. Close it, so the party can move on.
+    await this.calm();
+    return outcome;
   }
 
   async toTown() {
@@ -507,12 +511,23 @@ function approaches(level, area) {
 }
 
 // Walk the party into an area from outside, so the engine runs its arrival checks.
-async function enterArea(session, dungeonId, level, area) {
+// `conditions` are the flag conditions the caller made hold for a trigger on the area's entry.
+async function enterArea(session, dungeonId, level, area, conditions = []) {
   const [way] = approaches(level, area);
   if (way) {
     const [outside, direction, edge] = way;
     await session.place(dungeonId, level.number, outside, direction);
     if (edge.kind === 'door') await session.openDoor(dungeonId, level.number, outside, direction);
+    // From osrlib 2.18.0 the placement fires the triggers of the area beside this one, and one of
+    // them can change a flag the caller set (a prowling monster met next door). Set it back.
+    const flags = conditions.length > 0 ? (await session.referee()).flags : {};
+    for (const condition of conditions) {
+      if (condition.condition_type !== 'flag_equals' || flags[condition.key] === condition.value) continue;
+      session.notes.push(
+        `flag ${condition.key} no longer held after the party was placed beside ${area.id}: the checker set it to ${JSON.stringify(condition.value)} again`,
+      );
+      await session.must({ command_type: 'set_flag', key: condition.key, value: condition.value });
+    }
     return session.must({ command_type: 'move_party', direction }, `the move into ${area.id}`);
   }
   // No neighbouring cell: arrive by a transition that lands in the area.
@@ -635,8 +650,14 @@ async function satisfy(session, pattern, conditions = []) {
       if (session.mode !== 'town') await session.toTown();
       return session.must({ command_type: 'enter_dungeon', dungeon_id: pattern.dungeon_id });
     }
-    case 'town_entered':
+    case 'town_entered': {
+      const outcome = await session.toTown();
+      if (outcome.events.some((event) => event.code === 'exploration.location.entered')) return outcome;
+      // From osrlib 2.18.0 placing a party that is in town in town changes nothing, so nothing
+      // enters the town. Leave for the first site and come back.
+      await session.must({ command_type: 'enter_dungeon', dungeon_id: adventure.dungeons[0].id });
       return session.toTown();
+    }
     case 'level_entered': {
       for (const dungeon of adventure.dungeons) {
         for (const level of dungeon.levels) {
@@ -651,7 +672,7 @@ async function satisfy(session, pattern, conditions = []) {
     }
     case 'area_entered': {
       const [level, area] = findArea(adventure, pattern.dungeon_id, pattern.level_number, pattern.area_id);
-      return enterArea(session, pattern.dungeon_id, level, area);
+      return enterArea(session, pattern.dungeon_id, level, area, conditions);
     }
     case 'item_acquired': {
       for (const dungeon of adventure.dungeons) {
@@ -664,6 +685,11 @@ async function satisfy(session, pattern, conditions = []) {
             if (![...feature.item_ids, ...feature.magic_item_ids].includes(pattern.item_id)) continue;
             if (area) {
               await enterArea(session, dungeon.id, level, area);
+              // From osrlib 2.17.0 the area's monsters guard its caches while they stand. Send
+              // them away for good, as a party that won the fight would have.
+              if (area.encounter && (session.mode === 'encounter' || session.mode === 'battle')) {
+                await session.must({ command_type: 'end_encounter', outcome: 'departed', resolve_area: true });
+              }
               await session.calm();
             }
             await session.place(dungeon.id, level.number, feature.cell ?? area.cells[0]);
