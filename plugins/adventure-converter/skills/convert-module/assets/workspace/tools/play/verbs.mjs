@@ -4,10 +4,10 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from '
 import { join, relative, resolve } from 'node:path';
 import { ApiError, describeProblem } from './api.mjs';
 import { createHelp, nearestNames } from './help.mjs';
-import { clockParts, currentLevel, drawPlayerMap, edgeState, formatClock, parseDirection, shortestPath } from './geometry.mjs';
+import { clockParts, currentLevel, drawPlayerMap, edgeKey, edgeState, formatClock, parseDirection, routeOverWalked } from './geometry.mjs';
 import { buildRound, describeDeclarations, OrderError, substituteRefused } from './orders.mjs';
 import { createRuntime, takeNewText, TOOL_VERSION, UserError } from './runtime.mjs';
-import { castersWithNothingMemorized, hpChanges as sceneHpChanges, inTheDark, prepareHint, spellLines, travelLines } from './scene.mjs';
+import { castersWithNothingMemorized, conditionChanges, hpChanges as sceneHpChanges, inTheDark, mapText, planSpells, prepareHint, spellLines, travelLines } from './scene.mjs';
 import { computeCounts, computeLedger, formatCounts, formatLedger, occasionCount } from './stats.mjs';
 import { agentName, listSlots, openSlot, ownSlots, SLOT_NAME } from './slot.mjs';
 
@@ -153,6 +153,75 @@ export async function createCharacter(ctx, spec, seedFallback) {
   throw new UserError(lines.join('\n'));
 }
 
+/** The level a party file asks for: a whole number from 1 up, or 1 when it names none. */
+function levelOf(spec) {
+  if (spec.level === undefined || spec.level === null) return 1;
+  const level = Number(spec.level);
+  if (!Number.isInteger(level) || level < 1) throw new UserError(`${spec.name}: "level" must be a whole number from 1 up. It is ${JSON.stringify(spec.level)}.`);
+  return level;
+}
+
+/** A class from the server's rules, for its experience thresholds and top level. Null when the server doesn't know it. */
+async function classRules(ctx, classId) {
+  try {
+    return await ctx.client.get(`/v1/rules/classes/${classId}`);
+  } catch (error) {
+    if (error instanceof ApiError) return null;
+    throw error;
+  }
+}
+
+/** Refuse a level the class doesn't reach, naming the top level. Returns the experience a level needs, or null when unknown. */
+async function checkLevel(ctx, spec) {
+  const level = levelOf(spec);
+  if (level === 1) return { level, xp: 0 };
+  const rules = await classRules(ctx, spec.class_id ?? spec.class);
+  const top = rules?.progression?.length;
+  if (top && level > top) throw new UserError(`${spec.name}: level ${level} is above the top level of a ${rules.name ?? spec.class_id} in this game, which is ${top}.`);
+  return { level, xp: rules?.progression?.[level - 1]?.xp ?? null };
+}
+
+/**
+ * Raise one character to a level with referee experience awards, one level at a time. The server scales an award by
+ * the character's prime requisite, so an award of exactly the threshold can fall short; the next award is sized by the
+ * ratio the server just applied, and the loop goes on until the server reports the level. Every award is written to
+ * the slot's setup log, which the command log and its counts leave out. Returns { awards, xp, level, hp }.
+ */
+export async function raiseToLevel(ctx, store, sessionId, member, target) {
+  const path = `/v1/sessions/${sessionId}/commands?include=view`;
+  const viewPath = `/v1/sessions/${sessionId}/view`;
+  let current = member;
+  let awards = 0;
+  let given = 0;
+  let ratio = 1;
+  for (let tries = 0; current.level < target; tries += 1) {
+    if (tries >= 40) throw new UserError(`${member.name} did not reach level ${target} after ${awards} experience awards (level ${current.level}, XP ${current.xp}/${current.xp_next_level}).`);
+    if (current.xp_next_level == null) throw new UserError(`${member.name} is at the top level (${current.level}) and cannot reach level ${target}.`);
+    const need = Math.max(1, current.xp_next_level - current.xp);
+    const amount = Math.max(1, Math.ceil(need / ratio));
+    const command = { command_type: 'award_xp', character_id: member.id, amount };
+    const outcome = await ctx.client.post(path, command);
+    if (!outcome.accepted) {
+      throw new UserError(`The server refused an experience award for ${member.name}: ${(outcome.rejections ?? []).map((r) => `${r.code} ${JSON.stringify(r.params ?? {})}`).join('; ')}`);
+    }
+    awards += 1;
+    given += amount;
+    const award = (outcome.events ?? []).find((e) => e.event_type === 'xp_awarded');
+    if (award?.award) ratio = (award.modified_award ?? award.award) / award.award || 1;
+    store.appendSetup({
+      step: 'raise-level',
+      character: member.name,
+      command,
+      gained: award?.modified_award ?? null,
+      events: (outcome.events ?? []).map((e) => e.event_type),
+      levelAfter: award?.level_after ?? null,
+    });
+    const view = outcome.view ?? (await ctx.client.get(viewPath));
+    current = (view.party ?? []).find((m) => m.id === member.id) ?? current;
+  }
+  return { awards, given, xp: current.xp, level: current.level, hp: current.max_hp };
+}
+
 export async function verbNew(ctx, slot, rest) {
   if (!SLOT_NAME.test(slot)) throw new UserError(`"${slot}" is not a usable slot name. Use letters, digits, dots, dashes, and underscores.`);
   const agent = agentName();
@@ -172,7 +241,10 @@ export async function verbNew(ctx, slot, rest) {
   }
   const meta = await ctx.client.get('/v1/meta');
   const made = [];
-  for (const spec of party) made.push({ spec, ...(await createCharacter(ctx, spec, seed)) });
+  for (const spec of party) {
+    const wanted = await checkLevel(ctx, spec);
+    made.push({ spec, wanted, ...(await createCharacter(ctx, spec, seed)) });
+  }
 
   if (ctx.options.dryRun) {
     ctx.out('Dry run: nothing was started. Each character as the seeds roll it:');
@@ -182,6 +254,7 @@ export async function verbNew(ctx, slot, rest) {
       const hp = m.rolls?.hit_point_roll?.hit_points;
       const gold = m.rolls?.gold_roll;
       if (hp !== undefined || gold) ctx.out(`    hit point roll ${hp ?? '?'}, starting gold roll ${JSON.stringify(gold?.rolls ?? '?')} (${gold?.gold ?? gold?.total ?? '?'})`);
+      if (m.wanted.level > 1) ctx.out(`    would raise ${c.name} to level ${m.wanted.level} after the game starts, with referee experience awards one level at a time${m.wanted.xp ? ` (${m.wanted.xp} XP in all, more where the prime requisite scales an award down)` : ''}, logged as setup. The hit points above are level 1's; the level-up hit points are rolled then.`);
     }
     return;
   }
@@ -226,7 +299,7 @@ export async function verbNew(ctx, slot, rest) {
       url: ctx.client.base,
       seed,
       characterSeeds: made.map((m) => m.seed),
-      party: made.map((m) => ({ name: m.character.name, class_id: m.spec.class_id ?? m.spec.class, spells: m.spec.spells ?? m.spec.starting_spell_ids ?? [] })),
+      party: made.map((m) => ({ name: m.character.name, class_id: m.spec.class_id ?? m.spec.class, level: m.wanted.level, spells: m.spec.spells ?? m.spec.starting_spell_ids ?? [] })),
       feedText: ctx.bxvtt?.ok ? `bxvtt ${ctx.bxvtt.root}` : 'plain',
       created: new Date().toISOString(),
       status: 'active',
@@ -234,6 +307,21 @@ export async function verbNew(ctx, slot, rest) {
     },
     adventureText,
   );
+  const raised = [];
+  if (made.some((m) => m.wanted.level > 1)) {
+    try {
+      const start = await ctx.client.get(`/v1/sessions/${session.id}/view`);
+      for (const m of made.filter((x) => x.wanted.level > 1)) {
+        const member = (start.party ?? []).find((p) => p.name === m.character.name);
+        raised.push({ name: member.name, ...(await raiseToLevel(ctx, store, session.id, member, m.wanted.level)) });
+      }
+    } catch (error) {
+      // A game with half its characters raised is not one to play: end it and say why.
+      await endGame(ctx, slot, { quiet: true }).catch(() => {});
+      store.remove();
+      throw error;
+    }
+  }
   const view = await ctx.client.get(`/v1/sessions/${session.id}/view`);
   const rt = createRuntime(ctx, store, store.meta());
   ctx.renderer.learn(view);
@@ -241,6 +329,10 @@ export async function verbNew(ctx, slot, rest) {
   ctx.out(`Tool play ${TOOL_VERSION}; bxapi ${meta.api_version}, engine ${meta.engine_version}, schema ${meta.schema_version}; game seed ${seed}; character seeds ${made.map((m) => m.seed).join(', ')}.`);
   ctx.out(`Adventure ${shownFile} (sha256 ${hash.slice(0, 16)}); feed text: ${ctx.bxvtt?.ok ? 'bxvtt' : 'plain'}.`);
   ctx.out(`${view.adventure_name}. ${view.adventure_description}`);
+  for (const r of raised) {
+    const m = (view.party ?? []).find((p) => p.name === r.name);
+    ctx.out(`Setup: ${r.name} is level ${m?.level ?? r.level} with ${m?.max_hp ?? r.hp} hit points, raised with ${r.awards} referee experience award${r.awards === 1 ? '' : 's'} (${r.given} XP given; XP now ${m?.xp ?? r.xp}). Logged as setup, not as a referee occasion.`);
+  }
   ctx.out('');
   takeNewText(store, rt.sceneFor(view));
   rt.printScene(view, { brief: false });
@@ -257,11 +349,13 @@ export async function verbLook(ctx, slot) {
 }
 
 export async function verbMap(ctx, slot) {
-  const { rt } = useSlot(ctx, slot);
+  const { rt, store } = useSlot(ctx, slot);
   const view = await rt.getView();
   const level = currentLevel(view);
   if (!level) return ctx.out('The party is in town, so there is no map. Travel to a place first.');
-  ctx.out(drawPlayerMap(level, view.location.position));
+  // The same numbering and the same walked cells as look, from the slot's map memory.
+  rt.observe(view);
+  ctx.out(mapText(view, level, store.memory()));
 }
 
 // ---------------------------------------------------------------- do
@@ -317,9 +411,21 @@ export async function verbGo(ctx, slot, rest) {
     throw new UserError(`The party can't walk now: it is ${view.mode === 'exploring' ? 'in town' : view.mode}. Run \`help\` to see what is legal.`);
   }
   const level = currentLevel(view);
+  // A shut door is reopened only if the party has opened it (or walked through it) before: see rt.openedDoors. Any other is a stop.
+  const levelKey = `${view.location.dungeon_id}:${view.location.level_number}`;
+  const knownDoor = (x, y, direction) => (rt.openedDoors()[levelKey] ?? []).includes(edgeKey(x, y, direction));
   let directions = target.dirs;
+  let plannedStop = null;
   if (target.cell) {
-    const found = shortestPath(level, view.location.position, target.cell, { throughDoors: !ctx.options.stopAtDoors });
+    // A route over cells the party has walked; a cell it has only seen is crossed only as the last leg (see routeOverWalked).
+    rt.observe(view);
+    const key = `${view.location.dungeon_id}:${view.location.level_number}`;
+    const walked = new Set(store.memory().walked?.[key] ?? []);
+    // Shut doors the party has opened are part of the route. When only a door it never opened leads on, the route goes through
+    // it and the walk stops there, saying so.
+    const through = ctx.options.stopAtDoors ? false : knownDoor;
+    let found = routeOverWalked(level, view.location.position, target.cell, { walked, throughDoors: through });
+    if (!found.path && found.reason === 'closed-door' && !ctx.options.stopAtDoors) found = routeOverWalked(level, view.location.position, target.cell, { walked, throughDoors: true });
     if (!found.path) {
       const why = {
         'unknown-cell': `(${target.cell}) is not a cell the party has seen. go only walks over cells on the party's map. Use do with move_party to explore.`,
@@ -328,7 +434,14 @@ export async function verbGo(ctx, slot, rest) {
       }[found.reason];
       throw new UserError(why);
     }
+    if (found.stop) {
+      const cell = `(${found.stop.cell.join(', ')})`;
+      const reasonText = `no route over cells the party has walked leads to (${target.cell.join(', ')}), and the way on goes over ${cell}, a cell the party has seen and never walked. go does not walk the party onto such a cell unless it is the last leg of the route`;
+      if (found.path.length === 0) throw new UserError(`The party stays where it is: ${reasonText}. Step onto ${cell} yourself (go with a direction, or do with move_party) if the party means to.`);
+      plannedStop = { cell, reasonText };
+    }
     if (found.path.length === 0) return ctx.out(`The party is already at (${target.cell[0]}, ${target.cell[1]}).`);
+    if (found.legCells) ctx.out(`Route: the last leg crosses ${found.legCells === 1 ? '1 cell' : `${found.legCells} cells`} the party has seen and never walked, ending at (${target.cell.join(', ')}).`);
     directions = found.path;
   }
 
@@ -344,9 +457,18 @@ export async function verbGo(ctx, slot, rest) {
   let before = view;
   let cur = view;
   for (const direction of directions) {
-    // A door the party passed through swings shut behind it. When the way back is through a known door that is shut,
-    // open it and say so, unless --stop-at-doors asks to stop there.
-    if (!ctx.options.stopAtDoors && edgeState(currentLevel(cur), cur.location.position[0], cur.location.position[1], direction) === 'door-closed') {
+    // A door the party passed through swings shut behind it. When the way on is through a shut door the party has opened before,
+    // open it and say so. A shut door it has never opened is a stop, as is any shut door with --stop-at-doors.
+    const from = cur.location.position;
+    if (edgeState(currentLevel(cur), from[0], from[1], direction) === 'door-closed' && (ctx.options.stopAtDoors || !knownDoor(from[0], from[1], direction))) {
+      const at = `the door ${direction} of (${from.join(', ')})`;
+      const how = `listen at it (do '{"command_type":"listen_at_door","direction":"${direction}","character_id":"<id>"}') or open it (do '{"command_type":"open_door","direction":"${direction}"}'), then go again`;
+      const why = ctx.options.stopAtDoors ? `${at} is shut (--stop-at-doors)` : `${at} has never been opened by the party, so go doesn't open it`;
+      if (!last) return ctx.out(`The party stays where it is: ${why}. To pass: ${how}.`);
+      reason = `${why}. To pass: ${how}`;
+      break;
+    }
+    if (edgeState(currentLevel(cur), from[0], from[1], direction) === 'door-closed') {
       const open = { command_type: 'open_door', direction };
       const opened = await rt.send(open);
       if (!opened.accepted) {
@@ -417,6 +539,7 @@ export async function verbGo(ctx, slot, rest) {
   [...doorLines, ...shut.filter((s) => s.step !== steps || last.outcome.events.every((e) => e.event_type !== 'door')).map((s) => s.line)].forEach((l) => ctx.out(`  ${l}`));
   rt.printHp(first, finalView);
   if (reason) ctx.out(`Stopped after ${steps} of ${directions.length} step${directions.length === 1 ? '' : 's'}: ${reason}.`);
+  else if (plannedStop) ctx.out(`Stopped before ${plannedStop.cell} after ${steps} step${steps === 1 ? '' : 's'}: ${plannedStop.reasonText}. Step onto it yourself if the party means to.`);
   else ctx.out(`Arrived at (${finalView.location.position[0]}, ${finalView.location.position[1]}) after ${steps} step${steps === 1 ? '' : 's'}.`);
   rt.printScene(finalView, { hpLine: false });
   void logged;
@@ -484,6 +607,11 @@ export async function verbBattle(ctx, slot, rest) {
   const changes = sceneHpChanges(before, outcome.view);
   ctx.out(changes.length ? 'Hit point changes:' : 'No hit point changed.');
   changes.forEach((c) => ctx.out(`  ${c}.`));
+  const conditions = conditionChanges(before, outcome.view);
+  if (conditions.length) {
+    ctx.out('Condition changes:');
+    conditions.forEach((c) => ctx.out(`  ${c}.`));
+  }
   const mode = outcome.view.mode;
   ctx.out(
     {
@@ -543,7 +671,28 @@ export async function verbLight(ctx, slot, rest) {
   rt.printFeed({ outcome: last.outcome, before });
   const lit = (finalView.supplies?.light_burning_rounds ?? 0) > 0 || finalView.supplies?.light_permanent;
   ctx.out(lit ? `${member.name}'s ${item} is lit after ${attempts} attempt${attempts === 1 ? '' : 's'}.` : `No light after ${attempts} attempt${attempts === 1 ? '' : 's'}. Run light again to keep trying, or check the pack with sheet.`);
+  // --force lights a second source while one burns. The events say nothing of the first, but the view's effects list every
+  // light with its time left, so say what became of each one that was burning.
+  if (lit) earlierLightLines(first, finalView).forEach((l) => ctx.out(`  ${l}`));
   rt.printScene(finalView);
+}
+
+/** The time left on a light, in words. */
+const lightTime = (rounds) => (rounds < 60 ? 'less than one turn left' : `${Math.floor(rounds / 60)} turn${Math.floor(rounds / 60) === 1 ? '' : 's'} left`);
+
+/** What became of each light that burned before a new one was lit: it burns on, or it went out. Empty when none burned. */
+export function earlierLightLines(before, after) {
+  const names = new Map((after.party ?? before.party ?? []).map((m) => [m.id, m.name]));
+  const now = (after.effects ?? []).filter((e) => e.kind === 'light');
+  const lines = [];
+  for (const old of (before.effects ?? []).filter((e) => e.kind === 'light')) {
+    const same = now.find((e) => e.character_id === old.character_id && (e.remaining_rounds ?? Infinity) <= (old.remaining_rounds ?? Infinity));
+    const who = names.get(old.character_id) ?? old.character_id;
+    lines.push(same
+      ? `The light ${who} already carried still burns (${same.remaining_rounds == null ? 'no end' : lightTime(same.remaining_rounds)}), so two lights burn together and the supplies line counts the longer one.`
+      : `The light ${who} already carried is no longer burning.`);
+  }
+  return lines;
 }
 
 // ---------------------------------------------------------------- prepare
@@ -570,26 +719,23 @@ export async function verbPrepare(ctx, slot) {
   const spec = new Map((meta.party ?? []).map((p) => [p.name, p.spells ?? []]));
   const casters = (view.party ?? []).filter((m) => !(m.conditions ?? []).includes('dead') && ((m.spell_book ?? []).length > 0 || (m.spell_slots ?? []).some((n) => n > 0)));
   if (!casters.length) return ctx.out('Nobody in the party casts spells, so there is nothing to prepare.');
-  const picks = casters.map((m) => {
-    const listed = spec.get(m.name) ?? [];
-    const slots = (m.spell_slots ?? [])[0] ?? 1;
-    const ids = listed.length ? listed : Array((m.spell_slots ?? [1])[0] > 0 ? slots : 1).fill((m.spell_book ?? [])[0]).filter(Boolean);
-    return { member: m, ids, from: listed.length ? 'the party file' : 'the first spell in the spell book' };
-  });
+  const picks = casters.map((m) => ({ member: m, ...planSpells(m, spec.get(m.name) ?? [], view.spell_levels) }));
   const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
-  if (picks.every((p) => p.ids.length && same((p.member.memorized_spells ?? []).map((s) => s.spell_id ?? s), p.ids)) && !ctx.options.force) {
-    return ctx.out('Every caster already has the spells the party file lists memorized, so there is nothing to prepare. Pass --force to prepare again.');
+  const filling = picks.filter((p) => p.ids.length);
+  if (filling.length && filling.every((p) => same((p.member.memorized_spells ?? []).map((s) => s.spell_id ?? s), p.ids)) && !ctx.options.force) {
+    return ctx.out('Every caster already has every slot filled as prepare would fill it, so there is nothing to prepare. Pass --force to prepare again.');
   }
-  if (casters.some((m) => m.needs_sleep_to_prepare) && !ctx.options.noRest) {
+  if (filling.some((p) => p.member.needs_sleep_to_prepare) && !ctx.options.noRest) {
     ctx.out('A caster needs a night\'s rest before preparing spells, so the party rests a night first (48 turns). Pass --no-rest to skip it.');
     if (!(await sendLogged(rt, store, { command_type: 'rest', kind: 'night' }, ctx))) return;
   }
   let outcome = null;
   for (const pick of picks) {
     if (!pick.ids.length) {
-      ctx.out(`${pick.member.name} has no spell to prepare: the party file lists none and the spell book is empty.`);
+      ctx.out(`${pick.member.name} has no spell slot the server offers a spell for${pick.skipped.length ? ` (spell level ${pick.skipped.join(', ')})` : ''}, so there is nothing to prepare.`);
       continue;
     }
+    if (pick.skipped.length) ctx.out(`${pick.member.name} has a slot at spell level ${pick.skipped.join(', ')} and the server offers no spell for it, so that slot stays empty.`);
     ctx.out(`${pick.member.name} prepares ${pick.ids.join(', ')} (from ${pick.from}).`);
     outcome = (await sendLogged(rt, store, { command_type: 'prepare_spells', character_id: pick.member.id, selections: pick.ids.map((spell_id) => ({ spell_id })) }, ctx)) ?? outcome;
   }
@@ -619,7 +765,9 @@ export async function verbSheet(ctx, slot, rest) {
     if (Object.keys(m.thief_skills ?? {}).length) ctx.out(`  thief skills ${JSON.stringify(m.thief_skills)}`);
     ctx.out(`  wielding ${JSON.stringify((inv.wielded ?? []).map((w) => w.template?.id ?? w.display ?? w.instance_id))}, armour ${inv.worn_armour?.template?.id ?? 'none'}, shield ${inv.shield ? 'yes' : 'no'}`);
     ctx.out(`  pack: ${(inv.items ?? []).map(compactItem).join('; ') || 'empty'}`);
-    ctx.out(`  purse ${JSON.stringify(inv.purse ?? {})}; valuables ${JSON.stringify(inv.valuables ?? [])}`);
+    // A valuable by the name the sheet gives it and the phrase the feed uses for it, so the two can be matched.
+    const valuables = (inv.valuables ?? []).map((v) => `${v.name || v.kind}${v.phrase ? ` (the feed says "${v.phrase}")` : ''}, ${v.value_gp} gp [${v.instance_id}]`);
+    ctx.out(`  purse ${JSON.stringify(inv.purse ?? {})}; valuables: ${valuables.join('; ') || 'none'}`);
     if ((m.spell_book ?? []).length || (m.memorized_spells ?? []).length) {
       ctx.out(`  spell book ${JSON.stringify(m.spell_book)}; memorized ${JSON.stringify((m.memorized_spells ?? []).map((s) => s.spell_id ?? s))}; preparable ${JSON.stringify(m.preparable_spells ?? [])}${m.needs_sleep_to_prepare ? ' (needs a night\'s rest before preparing)' : ''}`);
     }
@@ -672,10 +820,12 @@ export async function verbLog(ctx, slot) {
   const { store, meta } = useSlot(ctx, slot, { readOnly: true });
   const entries = store.entries();
   const refused = store.refused();
+  const setup = store.setup();
   if (ctx.options.json) {
-    return ctx.out(JSON.stringify({ header: meta, entries, refused }, null, 2));
+    return ctx.out(JSON.stringify({ header: meta, setup, entries, refused }, null, 2));
   }
   ctx.out(`Slot ${slot}: tool ${meta.tool}; bxapi ${meta.apiVersion}, engine ${meta.engineVersion}; adventure ${meta.adventureFile} (sha256 ${String(meta.adventureHash).slice(0, 16)}); game seed ${meta.seed}; character seeds ${(meta.characterSeeds ?? []).join(', ')}; feed text ${meta.feedText}; status ${meta.status}.`);
+  if (setup.length) ctx.out(`Setup before play, not counted as commands or referee occasions: ${setup.map((e) => `${e.character} ${e.step} (award ${e.command?.amount})`).join('; ')}.`);
   if (ctx.options.counts) {
     ctx.out(formatCounts(computeCounts(entries, refused)));
     return;
@@ -743,7 +893,7 @@ export async function verbFork(ctx, slot, rest) {
   const restored = await ctx.client.post(`/v1/saves/${save.id}/restore`, { name: target });
   await ctx.client.del(`/v1/saves/${save.id}`).catch(() => {});
   mkdirSync(next.dir, { recursive: true });
-  for (const name of ['adventure.json', 'log.jsonl', 'refused.jsonl', 'referee-log.jsonl', 'notes.jsonl', 'seen.json', 'last-scene.json', 'map-memory.json']) {
+  for (const name of ['adventure.json', 'log.jsonl', 'refused.jsonl', 'referee-log.jsonl', 'setup.jsonl', 'notes.jsonl', 'seen.json', 'last-scene.json', 'map-memory.json']) {
     if (existsSync(join(store.dir, name))) copyFileSync(join(store.dir, name), join(next.dir, name));
   }
   next.saveMeta({ ...meta, slot: target, sessionId: restored.id, forkedFrom: slot, created: new Date().toISOString(), status: 'active' });

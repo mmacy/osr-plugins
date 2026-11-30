@@ -78,7 +78,7 @@ const IGNORED = [/^\.monsters\[\]\./, /^\.items\[\]\./, /^\.spells\[\]/, /\.wand
 
 const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 
-// An area name as bxvtt 0.7.0 prints it inside a sentence, after a word such as "enters". It
+// An area name as bxvtt 0.7.0 and 0.9.0 print it inside a sentence, after a word such as "enters". It
 // follows placeInSentence in bxvtt's packages/shared/src/text/format.ts. The head of a name is its
 // words before a linking word such as "of". Three kinds of name:
 //   its own article   a leading "The" reads "the": "The Longwalk" gives "the Longwalk"

@@ -10,11 +10,13 @@ The adventure format says what you can write. This file says what the engine doe
 4. Entries marked "no probe" were seen in play or read in the engine's source and are not tested for you. Test one yourself before a design depends on it.
 5. Run the probes again whenever the server's engine version changes. They take about a second, and each makes and deletes its own games, so anyone on a run may run them at any time.
 
-Every entry was observed at osrlib 2.13.0 and bxapi 0.4.0 on 2026-11-28. Where an entry says a fact was read in the source, the source was osrlib 2.14.0. An issue filer read osrlib at 2.14.0 plus seven commits the same day and found every filed defect still present. Issue numbers are in `mmacy/osrlib-python` unless the entry names another repository.
+Every entry was first observed at osrlib 2.13.0 and bxapi 0.4.0 on 2026-11-28. On 2026-11-29 every probe was run again at osrlib 2.18.0 and bxapi 0.10.0: the nine probes that reported "changed" were rewritten to state what the engine does now, eight new probes were added, and all 52 hold. An entry's "Seen at" says 2.18.0 when a probe, the schema, or the source checked it at that version, and 2.13.0 when nothing has rechecked it. Where an entry says a fact was read in the source without a version, the source was osrlib 2.14.0. An issue filer read osrlib at 2.14.0 plus seven commits the same day and found every filed defect still present. Issue numbers are in `mmacy/osrlib-python` unless the entry names another repository.
 
 This file doesn't restate the B/X rules. Where an entry rests on one, it names the page of the Old-School Essentials SRD that ships with the `bx-referee` plugin, as `srd/<file>.md`. [The adventure-format skill](../SKILL.md#the-rules-themselves) says where that SRD is.
 
 This file is about the engine. What one app shows to players and to the referee is in [who-reads-what.md](who-reads-what.md). The authoring patterns that the workarounds point to are in [patterns.md](patterns.md). The helpers that a workaround names, such as `monsterCopy`, are the ones `tools/README.md` lists.
+
+A field that validates is not proof that the engine reads it: at 2.18.0 a breath weapon's `save_effect` validates and is never read. The field descriptions in `ref/catalogs/adventure-schema.json` say what each field does, and a probe or the engine's source settles a behaviour.
 
 To add a probe, copy a short one such as `tools/probes/clock.mjs`. A probe exports a `name`, a `section`, a `claim`, an `issue`, and a `run(bench)` function that returns `{ holds, saw }`. It imports only from `tools/probes/_harness.mjs`.
 
@@ -31,19 +33,19 @@ To add a probe, copy a short one such as `tools/probes/clock.mjs`. A probe expor
 
 ## Encounters
 
-### A keyed encounter opens again on every step
+### A keyed encounter opens again when the party walks back in
 
-- **Behaviour:** A keyed encounter is checked on every move into any cell of its area, not only on crossing into the area. If the encounter ended without every monster slain or routed, it opens again on the party's next step inside. It stops only when the area is resolved.
-- **Seen at:** 2.13.0. **Issue:** #476. **Probe:** `keyed-reopens`.
-- **For an author:** A friendly group in a six-cell room meets the party six times on the way across. A truce with a hostile group lasts one step.
-- **Workaround:** Key a group that the party talks to or walks past on a one-cell area at the spot where the party deals with it, such as a gate or a counter, and leave the room around it without an encounter. A fight that starts on that cell is two characters wide, as [the entry on one-cell areas](#a-one-cell-area-lets-two-fight-side-by-side-whatever-room-it-is-in) says. Or bring the group in with a trigger on `area_entered`, which fires once per entry.
+- **Behaviour:** A keyed encounter that ended without every monster slain or routed doesn't open again on a step inside its area. It opens again when the party next walks into the area from outside, and stops only when the area is resolved (`end_encounter` with `resolve_area`, or a `resolve_area` consequence).
+- **Seen at:** 2.18.0. At 2.13.0 it opened again on every step inside the area. **Issue:** #476. **Probe:** `keyed-reopens`.
+- **For an author:** A friendly or indifferent group can stand in a room of several cells. A truce lasts while the party stays in the room, and the group is there again on the next visit. The lint rule `reopening-encounter` is off while the probe holds.
+- **Workaround:** None needed at 2.18.0. To remove a group for good after a parley or a bargain, resolve its area.
 
-### A keyed group can't be absent, and nothing empties an area in advance
+### A keyed group can be made absent, and `resolve_area` empties an area in advance
 
-- **Behaviour:** A keyed encounter has no condition. `end_encounter` is refused while no encounter is open, so neither the referee nor a trigger can resolve an area before the party walks in. A trigger that ends the encounter on entry runs after the opening command, and that command can already include the monsters' free round.
-- **Seen at:** 2.13.0. **Issue:** #483. **Probe:** `end-encounter-needs-open`.
-- **For an author:** "This creature is out hunting half the time" can't be a keyed encounter. Cancelling an unfriendly keyed encounter on entry let the monsters strike first in 8 of 24 measured entries.
-- **Workaround:** A creature that may be absent, or that comes and goes, is not keyed. A trigger on entering its area spawns it while a flag says it is there, which is what `creatureByTrigger()` builds. Only `friendly` and `indifferent` keyed encounters are safe to end from a trigger.
+- **Behaviour:** A keyed encounter can have `requires`, a condition read each time the party enters the area: while it fails, the monsters aren't there. A `resolve_area` consequence or command clears a keyed area whether or not the party has met it, with no encounter open. `end_encounter` is still refused while no encounter is open. A trigger that ends an encounter on entry runs after the opening command, and that command can already include the monsters' free round.
+- **Seen at:** 2.18.0 for `requires` (schema) and `resolve_area` (probe). `end_encounter` on no open encounter at 2.18.0. **Issue:** #483. **Probes:** `resolve-area`, `end-encounter-needs-open`.
+- **For an author:** "This creature is out hunting half the time" is a keyed encounter with `requires` on a flag. "The creature leaves when the party does X" is `resolve_area` on X's trigger.
+- **Workaround:** Bringing a creature in with a trigger (`creatureByTrigger()`) is still right for one that arrives during a visit. Only `friendly` and `indifferent` keyed encounters are safe to end from a trigger.
 
 ### A keyed group refills
 
@@ -52,11 +54,18 @@ To add a probe, copy a short one such as `tools/probes/clock.mjs`. A probe expor
 - **For an author:** A party can't wear a keyed group down over two visits.
 - **Workaround:** None in the format. Tell the referee in the area's notes.
 
+### A keyed encounter blocks the way, whatever its stance
+
+- **Behaviour:** While an encounter is open the party is in encounter mode, and `move_party` is refused (`session.command.wrong_mode`). An indifferent creature that the party doesn't attack bars its area until the party fights, parleys, or evades. `wait` changes nothing. A parley with a `stance_fixed` group rolls nothing, so it can't open the way either.
+- **Seen at:** 2.18.0, in play and a probe game by the run's builder. **Issue:** none. **Probe:** none.
+- **For an author:** A creature that should let the party walk past can't be keyed in the party's way. "A thing the party must destroy" can be keyed: give it no attacks, speed 0, `indifferent`, `stance_fixed`, and `party_aware`, and the party starts the fight with `engage_battle`.
+- **Workaround:** Key a creature the party passes in an area off the route, or bring it in with a trigger that the party can step away from.
+
 ### What each stance does when the encounter opens
 
 - **Behaviour:** `attacks` joins battle inside the command that opens the encounter. `hostile` opens the encounter and gives the party one round to engage, evade, parley, or wait, unless the game rolls that the party alone is surprised. Then battle joins at once. `uncertain` rolls the reaction again each round the party waits. `indifferent` and `friendly` never start a fight. A player can start one from any stance with `engage_battle`.
-- **Seen at:** 2.13.0. **Issue:** #484 (an encounter can't say that the party is aware). **Probe:** `stance-opening`.
-- **For an author:** With `attacks` the players get no decision before the fight. With `hostile` they get one about two times in three. `aware: true` only stops the monsters being surprised. Nothing you write stops the party being surprised, even by a creature it has just watched from the doorway. A party with no light is surprised on 1 to 3 on the d6, and a lit party or one where every member has infravision on 1 or 2.
+- **Seen at:** 2.13.0 and 2.18.0. **Issue:** #484. **Probes:** `stance-opening`, `party-aware`.
+- **For an author:** With `attacks` the players get no decision before the fight. With `hostile` they get one about two times in three. `aware: true` only stops the monsters being surprised. From 2.18.0 `party_aware: true` on a keyed encounter (or a spawn) stops the party being surprised: set it for a creature in plain sight, asleep, chained, or behind a written warning. `distance_feet` (0 to 120) sets where the group stands. A party with no light is surprised on 1 to 3 on the d6, and a lit party or one where every member has infravision on 1 or 2.
 - **Workaround:** Use `attacks` only where the module describes an ambush. Use `hostile` where the party would see the creature first. Never promise the round of choice in referee text or in a journal line.
 
 ### A keyed encounter with no stance rolls its reaction
@@ -69,13 +78,13 @@ To add a probe, copy a short one such as `tools/probes/clock.mjs`. A probe expor
 ### A fixed stance is only the opening reaction
 
 - **Behaviour:** `parley` rolls the reaction again, whatever stance the encounter was keyed with. No command sets a stance afterwards.
-- **Seen at:** 2.13.0. **Issue:** #484. **Probe:** `parley-rerolls`.
-- **For an author:** A parley can turn a mindless creature friendly, and can turn a friendly toll collector hostile.
-- **Workaround:** In the notes of an encounter with a mindless creature, tell the referee to ignore a friendly result. Don't build a scene that needs a group to stay friendly through a parley.
+- **Seen at:** 2.18.0. **Issue:** #484. **Probes:** `parley-rerolls`, `party-aware`.
+- **For an author:** Without `stance_fixed`, a parley can turn a mindless creature friendly, and can turn a friendly toll collector hostile.
+- **Workaround:** From 2.18.0 set `stance_fixed: true` (it needs a stance): a parley is accepted, rolls no reaction, and the stance holds on every visit. Use it for mindless guardians and creatures that can't be talked round.
 
 ### A spawned group rolls its reaction, unless it joins an open encounter
 
-- **Behaviour:** `spawn_monsters` takes no stance. A group spawned while no encounter is open opens one, and the game rolls surprise and reaction for it. A group spawned while an encounter or battle is open joins it as a new group, rolls nothing, and shares that encounter's stance. A count can't be zero.
+- **Behaviour:** At 2.13.0 `spawn_monsters` took no stance. From 2.18.0 it takes `stance`, `aware`, `party_aware`, and `stance_fixed` (schema; `spawn()` in `shared.mjs` passes them). With no stance, a group spawned while no encounter is open opens one, and the game rolls surprise and reaction for it. A group spawned while an encounter or battle is open joins it as a new group, rolls nothing, and shares that encounter's stance. A count can't be zero.
 - **Seen at:** 2.13.0. **Issue:** #484. **Probe:** `spawn-stance`.
 - **For an author:** "The guard beast is sent to attack" can arrive paying the party no mind. But a trigger on entering a keyed area fires after the keyed encounter has opened, so its spawn joins that encounter with that encounter's stance.
 - **Workaround:** For a group that must have a certain stance and must also be controlled by a flag, key a small anchor group with the fixed stance and let a trigger on `area_entered` spawn the rest into its encounter. For a group whose reaction the module leaves open, a plain spawn is right, and so is a keyed group with no stance.
@@ -94,33 +103,31 @@ To add a probe, copy a short one such as `tools/probes/clock.mjs`. A probe expor
 - **For an author:** A row's name reads as a referee's note in the table and is player text in play. A name that says where the creatures come from, or what they really are, tells the players.
 - **Workaround:** Name every wandering row as you would name a monster: what the party sees, with no count. Or give each row monsters of one family, so that the display name is used.
 
-### Evading leaves the party where it stands
+### Evading moves the party back the way it came
 
-- **Behaviour:** A party that evades successfully stays on the cell where it met the monsters, with no encounter open. A group that a spawn brought in is gone for good. A keyed group meets the party again on its next step.
-- **Seen at:** 2.13.0. **Issue:** #478. **Probe:** `evade-in-place`.
-- **For an author:** A party can evade a spawned guardian and then take what it guarded. A creature the schedule placed for this visit is not there when the party comes back in.
-- **Workaround:** Record in a flag that a spawned creature has been met, and say in referee text how to bring it back. Don't key treasure to "the monster must be beaten first" unless the monster is keyed.
+- **Behaviour:** A party that evades successfully is moved back to the cell it came from, with no encounter open. A group that a spawn brought in is gone for good. A keyed group meets the party again on its next step into the area.
+- **Seen at:** 2.18.0. At 2.13.0 the party stayed on the cell where it met the monsters. **Issue:** #478. **Probe:** `evade-in-place`.
+- **For an author:** Evading a keyed guard doesn't put the party past it. A party can still evade a spawned guardian and then take what it guarded.
+- **Workaround:** Record in a flag that a spawned creature has been met. Don't key treasure to "the monster must be beaten first" unless the monster is keyed.
 
 ### A chase rarely works as an escape
 
 - **Behaviour:** An evade succeeds at once only when the party's running rate is strictly greater than the slowest pursuer's, or when no group pursues. A slower party is caught in the first round. A party and a pursuer of equal speed run a chase of 30 rounds, one command each. A party with anyone in metal armour runs at 60 feet. After a battle has started, `evade` is refused.
-- **Seen at:** 2.13.0. **Issue:** #475. **Probe:** none.
-- **For an author:** "The party can run from it" is true only of a monster slower than a party in plate.
+- **Seen at:** 2.13.0. At 2.18.0 the run's playtesters saw a chase between sides of equal speed hold at a fixed gap round after round with the clock stopped, with `evade` and `turn_undead` refused, until the party fought again or dropped food. **Issue:** #475. **Probe:** none.
+- **For an author:** "The party can run from it" is true only of a monster slower than a party in plate. A retreat from a fight against creatures as fast as the party gives them a round of attacks and then a chase that ends in the same fight with fewer characters.
 - **Workaround:** Where the module expects a retreat, make the creature slow, or give the referee the exact steps: End encounter with the ending that leaves the area unresolved, then place the party.
 
-### A monster moves at its ground rate
+### A flying monster closes at its flying rate
 
-- **Behaviour:** In an encounter the game moves a monster at the movement mode that has no descriptor, which is its ground rate. A stirge closes at 10 feet a round, not 60.
-- **Seen at:** 2.13.0. **Issue:** #474. **Probe:** `flier-ground-rate`.
-- **For an author:** A fight with bats or stirges takes dozens of rounds while they crawl toward the party.
-- **Workaround:** Bundle a copy whose only movement mode is the flying one with `descriptor: null`, which `monsterCopy(base, { flies: true })` makes. Decide each flier on what the scene needs: a creature at its flying rate can't be outrun.
+- **Behaviour:** In an encounter a flying monster closes on the party at its flying rate. A stirge covers up to 60 feet a round.
+- **Seen at:** 2.18.0. At 2.13.0 a monster moved at its ground rate, so a stirge crawled at 10 feet a round. **Issue:** #474. **Probe:** `flier-ground-rate`.
+- **For an author:** A creature at its flying rate can't be outrun. `monsterCopy(base, { flies: true })` is no longer needed for speed.
 
-### A monster attacks only in melee, apart from a breath weapon
+### A monster attack can have a range, and a breath weapon's save always halves
 
-- **Behaviour:** A monster's attacks are melee attacks. Archers close and fight hand to hand. The one exception is a breath weapon: a monster with a `breath_weapon` ability can breathe on the party from any distance shorter than the ability's `length_feet`, and from any distance when the ability gives no length.
-- **Seen at:** 2.13.0 for melee. The breath weapon's reach was read in the source (`_breath_usable` in `crawl/battle.py`). **Issue:** #492. **Probe:** none.
-- **For an author:** "The defenders shoot at anyone on the path" can't run, and the referee has no command to wound a character. A breath weapon is the only harm a monster does to a party it hasn't reached.
-- **Workaround:** Describe the arrows in referee text as something the referee narrates, and say plainly that the game applies no damage. Make the consequence of being seen something the game can do, such as a spawn or a flag. [rule-systems.md](rule-systems.md) says when a creature's one ranged power can be restated as a breath weapon.
+- **Behaviour:** From 2.18.0 a monster's attack can have `range_feet` (1 to 1,000): the attack is possible up to that distance, with no range bands. An attack without it is melee. A breath weapon (`breath_weapon` ability) can be used from any distance shorter than its `length_feet`. A passed save against a breath weapon always halves the damage: `resolve_breath` in `core/combat.py` never reads `params.save_effect`, which validates anyway. A character killed by a breath weapon loses everything carried (the ruleset's rule).
+- **Seen at:** `range_feet` in the 2.18.0 schema. The breath weapon's save and reach read in the 2.18.0 source. **Issue:** #492. **Probe:** none.
+- **For an author:** "The defenders shoot at anyone on the path" can run, with `range_feet` on their attack. "A save avoids the breath" can't be built: record it as changed for play, with the engine as the reason.
 
 ### Encounter distance ignores the room
 
@@ -129,12 +136,12 @@ To add a probe, copy a short one such as `tools/probes/clock.mjs`. A probe expor
 - **For an author:** The meeting line can contradict the room's description.
 - **Workaround:** None for a keyed group. For a spawn, choose a distance that fits the place.
 
-### A one-cell area lets two fight side by side, whatever room it is in
+### How many fight side by side
 
-- **Behaviour:** The number of characters who can fight side by side is twice the side of the largest square of cells that holds the party's cell and lies inside the party's own area, joined by open edges. Only the area the party stands in counts, and the room around a one-cell area doesn't. A one-cell area gives 2. An area 1 cell wide gives 2 however long it is. An area 2 by 3 gives 4, and an area 3 by 3 gives 6. The same number limits each group of monsters: of six kobolds, two attacked in a round on a one-cell area and all six in the open room. In the source, cells that belong to no area count together as one space, so a passage 1 cell wide gives 2, missile attacks are not limited, and the ruleset flag `formation_width_limit` turns the limit off.
-- **Seen at:** 2.13.0. **Issue:** #496. **Probe:** `front-rank-width`.
-- **For an author:** A one-cell area cut for a meeting, a prompt, or a thing to act on also sets the width of any fight that starts on it. Against one strong monster, two attackers in place of six can turn a fair fight into one the party can't win. Against a crowd the same cell protects the party, because only two of the crowd can strike. In an open room the marching order protects nobody: a whole first-level party is in the front rank and can lose its weak members in the first round.
-- **Workaround:** Decide where each fight happens before you cut areas. Where the module's fight is in the open, key the encounter on an area as wide as the party needs, which is 3 by 3 for six characters. Keep a one-cell area for a creature the party talks to and for a spot nobody fights over. Where a prompt or a line must come at the door of such a room, put it on a trigger for entering the room's area. Keep the choke points the source draws.
+- **Behaviour:** At 2.18.0 a one-cell area inside a 3 by 3 room no longer narrows a fight: 6 fight side by side there, as in the room as one area, and as many monsters attack. An area 1 by 3 gives 2, and an area 2 by 3 gives 4. The numbers fit "twice the side of the largest square of open cells round the party, whatever area each cell is in", which is the probe's reading and not one taken from the source. In the source at 2.14.0 missile attacks were not limited, and the ruleset flag `formation_width_limit` turns the limit off.
+- **Seen at:** 2.18.0. At 2.13.0 only the party's own area counted, so a one-cell area gave 2 whatever room it was in. **Issue:** #496. **Probe:** `front-rank-width`.
+- **For an author:** A one-cell area cut for a meeting, a prompt, or a thing to find no longer sets the width of a fight. A corridor 1 cell wide is still a choke point that lets two fight. In an open room the marching order protects nobody: a whole first-level party is in the front rank and can lose its weak members in the first round.
+- **Workaround:** Keep the choke points the source draws.
 
 ### What the regeneration parameters do
 
@@ -149,11 +156,11 @@ To add a probe, copy a short one such as `tools/probes/clock.mjs`. A probe expor
 - **Seen at:** 2.13.0. **Issue:** none. **Probe:** `morale-checked`.
 - **For an author:** A report from the players' side that "the game never applied morale" means only that no group failed a roll in that play. The `morale` on a bundled monster is a real control over how long its fights last. A group that flees counts as defeated, as [the entry on `monster_defeated`](#monster_defeated-fires-at-the-end-for-slain-routed-and-turned-alike) says.
 
-### A monster's paired numbers can disagree
+### Validation refuses a monster whose paired numbers disagree
 
-- **Behaviour:** A bundled monster validates when its `ac` and `ac_ascending` disagree, and when its `thac0` and `attack_bonus` disagree. The fight uses `thac0` and the descending `ac`. An app that shows ascending numbers reads the other two.
-- **Seen at:** 2.13.0. **Issue:** #505. **Probe:** `monster-pairs`.
-- **For an author:** A copy of a built-in monster with a new `ac` or `thac0` keeps the base monster's other number. The players then read one value while the dice use another, and nothing reports it. In a consistent template `ac + ac_ascending` is 19 and `attack_bonus` is `19 - thac0`.
+- **Behaviour:** Validation refuses a bundled monster whose `ac` and `ac_ascending` disagree, or whose `thac0` and `attack_bonus` disagree. A monster with no hit roll must have no armour class, and a monster with no attacks needs `attacks: []`.
+- **Seen at:** 2.18.0. At 2.13.0 such a monster validated and the numbers drifted apart silently. **Issue:** #505. **Probe:** `monster-pairs`.
+- **For an author:** In a consistent template `ac + ac_ascending` is 19 and `attack_bonus` is `19 - thac0`.
 - **Workaround:** Make every copy with `monsterCopy`, which sets both numbers of each pair, and fix what the lint rule `monster-numbers` reports.
 
 ### Other combat behaviour on file
@@ -169,33 +176,37 @@ No probe covers these. Each was seen in play at 2.13.0.
 | A group whose morale is 2 leaves a battle the moment it starts, which is the rule in `srd/Morale_(Optional_Rule).md`. | none |
 | Morale alternates on a template are not applied, except that one whose condition text mentions fire is used once the group has taken fire damage. | #545 |
 | Read magic and knock print that the referee adjudicates the effect, and do nothing to a door. | #503 |
+| Sleep spends its 2d8 hit dice on the targets the caster names, weakest first, and skips immune targets at no cost. A sleeping creature dies to the next hit, and one that died asleep "wakes up" in the feed when the battle ends. Read in the 2.18.0 source (`select_targets` in `core/combat.py`) and seen in play. | none |
+| A spell on an immune target says "It has no effect" with no reason (2.18.0). | none |
+| `diseased` stops magical healing only, so rest still heals. Each failed save adds another effect, the party list shows the condition once for each, and one cure clears them all (2.18.0). | none |
+| A lit torch wielded as a weapon is an improvised weapon and does no fire damage (2.18.0). | none |
 
 ## Treasure
 
 ### Monsters carry treasure even when `hoard` is false
 
 - **Behaviour:** The game rolls carried treasure (types P to V) for every keyed and wandering monster. `hoard: false` stops only the lair hoard.
-- **Seen at:** 2.13.0. **Issue:** #488. **Probe:** `carried-treasure`.
+- **Seen at:** 2.18.0. **Issue:** #488. **Probe:** `carried-treasure`.
 - **For an author:** A module that places all its treasure by hand gets extra coins on every monster of a type that carries some.
-- **Workaround:** Bundle a copy with an empty treasure entry for every monster the module places. `monsterCopy` makes one unless you pass `carried: true`. Let wandering monsters from a general table keep what they carry, unless the module says otherwise.
+- **Workaround:** From 2.18.0, `carried_treasure: false` on the keyed encounter stops it. Bundling a copy with an empty treasure entry still works: `monsterCopy` makes one unless you pass `carried: true`. Let wandering monsters from a general table keep what they carry, unless the module says otherwise.
 
-### A cache is visible and can be emptied on sight
+### A cache is visible and can be emptied on sight, unless it is hidden
 
-- **Behaviour:** A `treasure_cache` feature in the party's area is in the players' view, and `take_treasure` empties it with no search. Naming it after its hiding place hides nothing. A cache with a `cell` can be taken only from that cell.
-- **Seen at:** 2.13.0. **Issue:** #486. **Probe:** `cache-on-sight`.
-- **For an author:** "Buried under the rubble" is one command away the moment the party walks in.
-- **Workaround:** Put a hidden cache on a level feature in a one-cell space behind a secret door, outside the room's drawn footprint, and add a referee flag that reveals the door when the party says it searches there. `hiddenSpace()` builds it, and the pattern is in [patterns.md](patterns.md#hidden-treasure-and-hidden-things).
+- **Behaviour:** A `treasure_cache` feature in the party's area is in the players' view, and `take_treasure` empties it with no search. Naming it after its hiding place hides nothing. A cache with a `cell` can be taken only from that cell. From 2.18.0 a cache with `hidden: true` is left out of the players' view, even with the party on its cell, until a passed search for secret doors on its cell finds it or a `set_hidden_state` consequence shows it. With no cell, only the consequence can. A cache is `guarded` by default: once the party has met the area's monsters, and while any stand, they guard it. `guarded: false` is for treasure that isn't theirs.
+- **Seen at:** 2.18.0. **Issue:** #486. **Probes:** `cache-on-sight`, `hidden-cache-search`.
+- **For an author:** "Buried under the rubble" is one command away unless the cache is hidden.
+- **Workaround:** Give a hidden thing `hidden: true` and a cell where the search should work, and reveal it with `setHiddenState` on the event that uncovers it when the module says so. Keep `hiddenSpace()` (a one-cell space behind a secret door) for a hidden space, not a hidden thing. The patterns are in [patterns.md](patterns.md).
 
-### An author can't fix a magic item's details
+### An author can fix a scroll's spells, and nothing else of a magic item
 
-- **Behaviour:** The game rolls a magic item's details when the cache is emptied. A scroll's spells can't be authored. An item a trigger grants arrives unidentified.
-- **Seen at:** 2.13.0. **Issue:** #491. **Probe:** none.
-- **Workaround:** Tell the referee in the cache's notes which spells the module's scroll holds, and that the game's roll is to be overruled.
+- **Behaviour:** From 2.18.0 a cache's `magic_items` names a built-in magic item with, for a spell scroll, its `spell_ids` (up to 7, in order). The game rolls every other detail when the cache is emptied. An item a trigger grants arrives unidentified. An adventure still can't bundle a new magic item.
+- **Seen at:** 2.18.0 (schema). At 2.13.0 a scroll's spells couldn't be authored. **Issue:** #491. **Probe:** none.
+- **Workaround:** Author a module's scroll with `magic_items`. Tell the referee in the cache's notes about any other detail the game's roll will differ on.
 
 ### A dead member's goods are lost
 
-- **Behaviour:** `give_items` needs both members alive, so a party loses whatever a dead member carried, including its only light.
-- **Seen at:** 2.13.0. **Issue:** #481. **Probe:** none.
+- **Behaviour:** `give_items` needs both members alive. At 2.18.0 a playtester found that `take_items` by a living member from a dead one (`from_id`) works, so the goods are not lost to a player who knows it.
+- **Seen at:** 2.13.0, with the `take_items` route seen in play at 2.18.0. **Issue:** #481. **Probe:** none.
 - **For an author:** Don't make progress depend on one carried item unless a trigger or the referee can give it again.
 
 ## Doors and traps
@@ -227,26 +238,25 @@ No probe covers these. Each was seen in play at 2.13.0.
 - **For an author:** One stuck door on a site with "no wandering monsters" can bring any monster from the engine's first-level table.
 - **Workaround:** On a level that should have no wandering monsters, nothing is a stuck door. Use a plain door for a thing the party opens by effort, and say in its notes what opening it stands for.
 
-### A room trap rolls 2 in 6 on every step and springs once
+### A room trap rolls on every step, at the chance it states
 
-- **Behaviour:** A room trap with `trigger: 'enter'` rolls a 2 in 6 chance on every move into a cell of its area, including moves inside it, until it springs or a `room_traps` search finds it. After either it never rolls again. With `trigger: 'open'` it rolls when a door on the area's edge is opened. The chance can't be authored. The event that reports a sprung trap names the area's id, and an app may print it.
-- **Seen at:** 2.13.0. **Issue:** #489. **Probe:** `room-trap`.
-- **For an author:** A trap "at the north entrance" that is keyed to a whole room can spring in the far corner. A module that states its own odds can't be matched. A trap with `affects: 'party'` and 1d6 damage can kill most of a first-level party on one roll.
-- **Workaround:** Put a trap that belongs to a spot on a one-cell area of its own, hitting the one who steps there, with an area id that names what springs and a visible feature that hints at it. A room trap is the only way to make the game deal damage at a place. The next entry says where a search for it works.
+- **Behaviour:** A room trap with `trigger: 'enter'` rolls on every move into a cell of its area, including moves inside it, until it springs or a `room_traps` search finds it. From 2.18.0 `chance_in_six` (1 to 6, default 2) sets the chance, and `resets: true` makes a room trap arm itself again after it springs, so it rolls on every move in for as long as it is armed. A trap without `resets` never rolls again once sprung. With `trigger: 'open'` it rolls when a door on the area's edge is opened. A `set_trap_state` consequence or command arms, disarms, or springs a trap; "sprung" only sets the state, and the trap's effect doesn't happen. No trigger pattern answers a sprung trap, and a trap has no text field. bxvtt 0.9.0 prints "A trap springs on {character}." with the area's name.
+- **Seen at:** 2.18.0. **Issue:** #489. **Probes:** `room-trap`, `trap-resets`.
+- **For an author:** A trap "at the north entrance" that is keyed to a whole room can spring in the far corner. A chance can't be below 1 in 6, so a resetting trap over a hall of seven cells springs on about 7 walks in 10. A trap with `affects: 'party'` and 1d6 damage can kill most of a first-level party on one roll. The players' line names no cause, so the cause must be visible in the area's or a feature's text.
+- **Workaround:** Put a trap that belongs to a spot on a one-cell area of its own. A hazard that grows with time spent is a resetting trap with a low chance, stopped by a search or by `setTrapState` disarmed on another event.
 
-### A room trap can be searched for only from inside its area
+### A room trap can be found from the next cell
 
-- **Behaviour:** A search for room traps looks at the area the party's cell belongs to, and at traps with `trigger: 'open'` behind the doors of that cell. From a cell beside a trapped area the search rolls, can pass, and finds nothing, and the players read the same "finds nothing" as for a failed roll. So a trap with `trigger: 'enter'` has rolled its 2 in 6 before the party stands anywhere it can be found from. It rolls again on every entry until it springs or is found, and that includes the step back from a cell beyond it. A trap with `trigger: 'open'` can be found from the cell outside its door before the door is opened, and a trap that has been found never springs.
-- **Seen at:** 2.13.0. **Issue:** #544. **Probe:** `trap-search-cell`.
-- **For an author:** For a trap that springs on entry, "warn, then search" doesn't exist. The players' choices are to go round, to send one character first, or not to go. Anything that lies beyond a trapped one-cell area costs two rolls, one in and one out, so a treasure or a hidden space behind the cell doubles the trap's chance.
-- **Workaround:** Where the module expects a careful party to find a trap first, put a door in front of it and use `trigger: 'open'`. Never put the only way to something the party should reach through a trapped one-cell area: open a hidden space off the next cell. Say in the trap's notes where a search works.
+- **Behaviour:** A passed search for room traps from the cell next to a trap that springs on entry finds it, and a found room trap never springs, whether or not it resets. A trap with `trigger: 'open'` can be found from the cell outside its door before the door is opened, and opening the door then rolls nothing.
+- **Seen at:** 2.18.0. At 2.13.0 a trap that springs on entry could be found only from a cell of its own area. **Issue:** #544. **Probe:** `trap-search-cell`.
+- **For an author:** "Warn, then search" works: a visible sign at the edge of a trapped area gives a careful party its counterplay. This is the best counterplay a trap has.
 
 ### A gate does not hide a transition
 
 - **Behaviour:** A transition on a cell the party knows is in the players' view whether or not its gate is met.
 - **Seen at:** 2.13.0. **Issue:** #547. **Probe:** `gated-transition-listed`.
 - **For an author:** A gated trapdoor shows on the map the moment the party walks onto its cell.
-- **Workaround:** Hide a way down behind a secret door, in a one-cell space that is not otherwise drawn.
+- **Workaround:** From 2.18.0 a transition can be `hidden: true`: it is out of the players' view, and a passage's side is drawn as a wall, until a search finds it or a `set_hidden_state` shows it (schema; no probe). A secret door in front of a one-cell space still works.
 
 ### A passage stands on a wall, and the cell beyond it is sealed
 
@@ -257,12 +267,11 @@ No probe covers these. Each was seen in play at 2.13.0.
 
 ## Light and sight
 
-### Every level is dark
+### A level is dark unless it says daylight
 
-- **Behaviour:** A level has no field for daylight. A search is refused for a character with no light and no infravision, and the map shows only what light or infravision reaches.
-- **Seen at:** 2.13.0. **Issue:** #487. **Probe:** `dark-levels`.
-- **For an author:** A hillside at noon plays like a cave. A rule such as "a light gives the party away" punishes the party twice.
-- **Workaround:** Put what the party must notice outdoors in a journal entry from a trigger, which needs no light. Don't rely on a feature being seen from a distance outdoors.
+- **Behaviour:** A level is dark by default: a search is refused for a character with no light and no infravision, and the map shows only what light or infravision reaches. From 2.18.0 a level can set `light: 'daylight'` for a place open to the sky.
+- **Seen at:** 2.18.0 (the probe tests a dark level; `light` from the schema). **Issue:** #487. **Probe:** `dark-levels`.
+- **For an author:** Set daylight on a hillside at noon. `level.build({ light: 'daylight' })` passes it.
 
 ### When the players' view shows a feature
 
@@ -282,7 +291,7 @@ No probe covers these. Each was seen in play at 2.13.0.
 - **Behaviour:** Each character gets one search of each kind on each cell for the whole game. A second try is refused. A search for secret doors covers only the four sides of the party's own cell. The roll is the game's, by the rule in `srd/Dungeon_Adventuring.md`. It is a referee event that carries the chance, which was 1 in 6 for a dwarf. The players read only that nothing was found.
 - **Seen at:** 2.13.0. **Issue:** none. **Probe:** `search-once`.
 - **For an author:** A whole party can fail at the right cell, and the door is then unfindable by the game's own rules.
-- **Workaround:** Wherever a clue points at a secret door, add a referee flag and a trigger that sets the door discovered, so that a party which says it searches there can't be stopped by one roll.
+- **Workaround:** Wherever a clue points at a secret door, add a referee flag and a trigger that sets the door discovered, so that a party which says it searches there can't be stopped by one roll. With no referee, reveal it from a game event instead.
 
 ## Triggers and flags
 
@@ -293,24 +302,29 @@ No probe covers these. Each was seen in play at 2.13.0.
 - **For an author:** A ring of counter triggers, each moving a flag one step, runs right round the ring on one event. Order is also the only way to write an exception.
 - **Workaround:** Give a counter a second flag with two values. The arrival sets it to `due`, and each step trigger requires `due` and sets it to `counted`. One arrival then moves the counter one step, whatever the order. `counter()` builds a count that moves once on each event.
 
-### A condition can only test that a flag equals a value
+### Conditions: equality, a count, and negation
 
-- **Behaviour:** Conditions are `flag_equals`, `has_item`, and `effect_active`. A flag that was never written equals nothing, not even false or the empty string. There is no "not", no "or", and no count.
-- **Seen at:** 2.13.0. **Issue:** #485. **Probe:** `flag-unset`.
-- **For an author:** Every "unless" and every "until" needs a named value for each state, and a starting value set by a once-only trigger on the party's first arrival.
-- **Workaround:** Enumerate the positive states. Where a rule needs a negative, put a trigger earlier in the list that changes the state first.
+- **Behaviour:** Conditions are `flag_equals`, `flag_at_least` (a whole number from 1, from 2.18.0), `has_item`, and `effect_active`, and from 2.18.0 each takes `negate`. A flag that was never written equals nothing, not even false or the empty string, so a negated `flag_equals` holds for it. There is no "or".
+- **Seen at:** 2.18.0. **Issue:** #485. **Probes:** `flag-unset`, `negate-condition`, `increment-flag`.
+- **For an author:** "Unless" is a negated condition. "Until four are lit" is `flag_at_least`. `not()` in `shared.mjs` sets `negate`.
+
+### `increment_flag` keeps a count
+
+- **Behaviour:** From 2.18.0 an `increment_flag` consequence adds its `by` to a flag that is unset (counted as 0) or holds a whole number. It writes the flag, so a `flag_set` pattern whose value is a whole number fires when the count reaches it, one with no value fires on every increment, and `flag_at_least` holds at and above its value.
+- **Seen at:** 2.18.0. **Issue:** none. **Probe:** `increment-flag`.
+- **For an author:** A running count ("three of the seven") is one trigger per counted thing doing the increment, and a trigger on `flag_set` for each count that needs a line. `countFlag()` in `shared.mjs` builds the flag and exports the counts, and `counter()` is still the helper for a count of named values.
 
 ### Flag values are typed
 
 - **Behaviour:** A flag value is a string, a whole number, or a boolean, and a match is strict. The number 7 does not match the text "7".
 - **Seen at:** 2.13.0. **Issue:** none. **Probe:** `flag-typed`.
-- **Workaround:** Use words for every value, such as `one`, `two`, `three`. A referee's form may send a number where your condition expects text.
+- **Workaround:** Use words for every value a referee sets, such as `one`, `two`, `three`, because a referee's form may send a number where your condition expects text. A count the game keeps with `increment_flag` is a whole number.
 
 ### A once-only trigger fires once in a game
 
 - **Behaviour:** A trigger with `repeatable: false` fires the first time its event matches while its conditions hold, and never again in that game. A match while a condition fails doesn't use it up. The referee can mark one as fired by hand. That runs none of its consequences, and it then never fires.
 - **Seen at:** 2.13.0. **Issue:** none. **Probe:** `once-only`.
-- **For an author:** Nothing sets a once-only trigger back, so it can't carry anything that should happen on a second visit or after a retreat. A once-only trigger on arriving at a dungeon or a level is used up by a referee's placement, as [the entry on placement](#a-referees-placement-counts-as-arriving) says. A once-only `monster_defeated` trigger on a group of four fires for the first creature only.
+- **For an author:** Nothing sets a once-only trigger back, so it can't carry anything that should happen on a second visit or after a retreat. A once-only `area_entered` trigger is used up by a referee's placement into its area, as [the entry on placement](#a-referees-placement-fires-the-landing-areas-trigger) says. A once-only `monster_defeated` trigger on a group of four fires for the first creature only.
 - **Workaround:** Make once-only what is true for good, such as a discovery, a first arrival, or a death. Make everything else repeatable and guard it with a flag that a later trigger or the referee can set back.
 
 ### Writing a flag fires its trigger every time
@@ -330,16 +344,16 @@ No probe covers these. Each was seen in play at 2.13.0.
 - **Behaviour:** Arriving on another level by a passage or by stairs fires `level_entered` triggers and then `area_entered` triggers for the area of the landing cell. Arriving from town fires `dungeon_entered`, which a `level_entered` pattern for that level also matches.
 - **Seen at:** 2.13.0. **Issue:** none. **Probe:** `level-arrival-events`.
 
-### A referee's placement counts as arriving
+### A referee's placement fires the landing area's trigger
 
-- **Behaviour:** `place_party` inside a dungeon emits a dungeon-entered event even when the party was already there. It fires `dungeon_entered` and `level_entered` triggers that can still fire. It emits no area event and runs no arrival checks, so no encounter, trap, or `area_entered` trigger happens on the cell.
-- **Seen at:** 2.13.0. **Issue:** #479. **Probe:** `place-party-events`.
-- **For an author:** A counter that advances on arriving at a dungeon or a level also advances each time the referee places the party, and the checker places the party before nearly every step.
-- **Workaround:** Advance a counter on `town_entered`, or on `area_entered` for an area just inside the way in, guarded by the `due` and `counted` pair.
+- **Behaviour:** At 2.18.0 `place_party` inside a dungeon, into an area the party was not in, fires that area's `area_entered` trigger once and fires no `dungeon_entered` or `level_entered` trigger. A placement from town into a dungeon fires `dungeon_entered` (seen in play by the run's builder).
+- **Seen at:** 2.18.0. At 2.13.0 a placement fired `dungeon_entered` and `level_entered` and no area event. **Issue:** #479. **Probe:** `place-party-events`.
+- **For an author:** A counter that advances on arriving at a dungeon or a level no longer advances on each placement, but an `area_entered` trigger does fire, and the checker places the party before nearly every step. A once-only "first descent" journal line on `dungeon_entered` fires on the walk down from town.
+- **Workaround:** Advance a counter on `town_entered`, or guard it with the `due` and `counted` pair.
 
 ### `monster_defeated` fires at the end, for slain, routed, and turned alike
 
-- **Behaviour:** A `monster_defeated` trigger fires once for each creature of the template, and all of them fire when the encounter ends, not when each creature falls. A creature that fails morale and flees counts as defeated. So does an undead creature that a cleric turns: the encounter ends, the trigger fires, and the creature doesn't meet the party again. Nothing fires if the party dies.
+- **Behaviour:** A `monster_defeated` trigger fires once for each creature of the template, and all of them fire when the encounter ends, not when each creature falls. At 2.18.0 the source fires it for every slain monster however the encounter ends, an evade or a retreat included, so a creature the party killed before it fled still counts, and its trigger waits for the end of the chase. A creature that fails morale and flees counts as defeated. So does an undead creature that a cleric turns: the encounter ends, the trigger fires, and the creature doesn't meet the party again. Nothing fires if the party dies.
 - **Seen at:** 2.13.0. **Issue:** #485. **Probes:** `defeat-at-end`, `defeat-on-turning`.
 - **For an author:** A trigger that gives the party what a monster carried also fires when the monster ran away with it, or was driven off by a holy symbol. A once-only trigger on a group of four fires once, and a repeatable one fires four times.
 - **Workaround:** Say in the trigger's referee text how to undo it after a rout or a turning. Word the journal line so it is true either way.
@@ -352,8 +366,14 @@ No probe covers these. Each was seen in play at 2.13.0.
 
 ### What a consequence can do
 
-- **Behaviour:** A trigger or quest reward can grant or remove an item, grant or remove coins, award experience, set a flag, spawn monsters or an NPC party, set a door's state, place the party, advance time, and end an open encounter. Nothing rolls a die, wounds or heals, applies a condition, sets a stance, sets hit points, or gives a gem. Reactions deeper than four levels of triggers causing triggers are noted and not acted on.
-- **Seen at:** 2.13.0. **Issue:** #549 for a die and a gem. **Probe:** none.
+- **Behaviour:** A trigger or quest reward can grant or remove an item, grant or remove coins, award experience, set a flag, spawn monsters or an NPC party, set a door's state, place the party, advance time, and end an open encounter. From 2.18.0 it can also `increment_flag`, `set_trap_state`, `set_hidden_state`, and `resolve_area`. Nothing rolls a die, wounds or heals, applies a condition, sets a stance, sets hit points, or gives a gem: `damage_member` and the member-condition commands are referee commands, not consequences. Coins a quest's reward grants count for no experience. Reactions deeper than four levels of triggers causing triggers are noted and not acted on. A quest with `concludes_adventure` ends the adventure when it completes.
+- **Seen at:** 2.18.0 (schema). **Issue:** #549 for a die and a gem. **Probe:** none.
+
+### A quest with no activation is active from the start
+
+- **Behaviour:** A quest whose `activation` is null is active from the first command of a new game. The players' view lists it with its offer and speaker, and no `quest_activated` event is ever sent for it, so an app that announces quests from that event never announces it.
+- **Seen at:** 2.18.0. **Issue:** none. **Probe:** `quest-no-activation`.
+- **For an author:** It is the only way to start a quest at the first command with no referee, because a new game fires no event. bxvtt 0.9.0 shows its offer only on the Journal's quest card: repeat the offer in a once-only journal line on first arrival. [who-reads-what.md](who-reads-what.md) has the app's side.
 
 ## Time and travel
 
@@ -366,9 +386,9 @@ No probe covers these. Each was seen in play at 2.13.0.
 
 ### The town
 
-- **Behaviour:** A new game starts in town with no `town_entered` event. `travel_to_town` and a placement in town both fire it. `spawn_monsters` is refused in town: as a trigger's consequence it is dropped with a note, and the trigger's other consequences and its journal entry still happen.
-- **Seen at:** 2.13.0. **Issue:** none. **Probe:** `town-events`.
-- **For an author:** Anything that must happen at the start of play needs a flag the referee sets, not `town_entered`. A journal line about monsters arriving must not sit on a trigger that can fire in town.
+- **Behaviour:** A new game starts in town with no `town_entered` event, and a placement in town while the party is already there fires nothing. Coming to town from a dungeon, by `travel_to_town` or by a placement, fires `town_entered` once. `spawn_monsters` is refused in town: as a trigger's consequence it is dropped with a note, and the trigger's other consequences and its journal entry still happen.
+- **Seen at:** 2.18.0. **Issue:** none. **Probe:** `town-events`.
+- **For an author:** Anything that must happen at the start of play needs a flag the referee sets, or a quest with no activation, not `town_entered`. A journal line about monsters arriving must not sit on a trigger that can fire in town. At 2.18.0 the run's first form of this probe placed the party in town while it was already there, saw nothing fire, and reported a change in what a spawn does in town. The spawn behaviour had not changed.
 
 ### Walking costs one command a cell
 
@@ -386,17 +406,17 @@ No probe covers these. Each was seen in play at 2.13.0.
 
 ## The referee's commands
 
-### No command wounds, heals, or sets a stance
+### What the referee's commands can and can't do
 
-- **Behaviour:** The referee's commands are: grant and remove items and coins, award experience, set a flag, spawn monsters or an NPC party, set a door's state, place the party, advance time, identify an item, roll dice, mark a trigger fired, add a journal entry, record a note, activate and complete quests and objectives, end an encounter, and add or remove a member. None changes a character's or a monster's hit points, a roll, an encounter's stance, or a trap's state.
-- **Seen at:** 2.13.0. **Issue:** #482 for hit points and conditions, #507 for traps. **Probe:** `referee-commands`.
-- **For an author:** "Apply 1d6 damage by hand" asks for the impossible. The only way to record a death by ruling is to remove the member. A referee who rules that the party has made a trap safe can't disarm it either: the trap keeps rolling on each entry until it springs.
-- **Workaround:** For every by-hand instruction, either mechanise it with what the format has, or write "The game can't apply this" and say what the referee can do. Never leave one that can only be carried out by removing a character.
+- **Behaviour:** At bxapi 0.10.0 the referee has 32 commands: grant and remove items and coins, award experience, set and increment a flag, spawn monsters or an NPC party, set a door's state, set a trap's state, set a hidden thing's state, place the party, advance time, identify an item, roll dice, mark a trigger fired, add a journal entry, record a note, activate and complete quests and objectives, end an encounter, resolve an area, set a member's carrying-treasure step, add or remove a member, and wound, heal, and set or clear a condition on a party member (`damage_member`, `heal_member`, `set_member_condition`, `clear_member_condition`). None sets a monster's hit points, damages a monster, sets a member's hit points to a number, changes a roll, or changes the stance of a group already in an encounter.
+- **Seen at:** 2.18.0. At 2.13.0 no command wounded, healed, or changed a trap. **Issue:** #482 for hit points and conditions, #507 for traps. **Probe:** `referee-commands`.
+- **For an author:** "Apply 1d6 damage by hand" can be done to a character with `damage_member`, but a trigger can't do it. A referee who rules a trap safe can disarm it. A ruling about a monster's hurt is still a note.
+- **Workaround:** Mechanise what a trigger can carry. Name the command for the rest. For an adventure with no referee, none of these is available in play.
 
 ### `end_encounter` works only on an open encounter
 
-- **Behaviour:** `end_encounter` is refused while the party is exploring. With `resolve_area: true` it resolves the open encounter's area for good, and with `false` the keyed group meets the party again on its next step.
-- **Seen at:** 2.13.0. **Issue:** #483. **Probe:** `end-encounter-needs-open`.
+- **Behaviour:** `end_encounter` is refused while the party is exploring. With `resolve_area: true` it resolves the open encounter's area for good, and with `false` the keyed group meets the party again when it next walks into the area. `resolve_area` alone clears an area with no encounter open.
+- **Seen at:** 2.18.0. **Issue:** #483. **Probe:** `end-encounter-needs-open`.
 - **For an author:** When referee text says to end an encounter, it must say which ending. See [who-reads-what.md](who-reads-what.md) for the names an app gives them.
 
 ### `remove_coins` makes no change
@@ -422,47 +442,54 @@ No probe covers these. Each was seen in play at 2.13.0.
 | Probe | Entry |
 | --- | --- |
 | `area-entered-from-outside` | `area_entered` fires on crossing in |
-| `cache-on-sight` | A cache is visible and can be emptied on sight |
+| `cache-on-sight` | A cache is visible and can be emptied on sight, unless it is hidden |
 | `carried-treasure` | Monsters carry treasure even when `hoard` is false |
 | `clock` | The clock starts at midnight |
-| `dark-levels` | Every level is dark |
+| `dark-levels` | A level is dark unless it says daylight |
 | `defeat-at-end` | `monster_defeated` fires at the end, for slain, routed, and turned alike |
 | `defeat-on-turning` | `monster_defeated` fires at the end, for slain, routed, and turned alike |
 | `door-swings-shut` | A door the party opened swings shut |
-| `end-encounter-needs-open` | A keyed group can't be absent, and `end_encounter` works only on an open encounter |
-| `evade-in-place` | Evading leaves the party where it stands |
+| `end-encounter-needs-open` | A keyed group can be made absent, and `resolve_area` empties an area in advance; `end_encounter` works only on an open encounter |
+| `evade-in-place` | Evading moves the party back the way it came |
 | `feature-sight` | When the players' view shows a feature |
 | `flag-set-again` | Writing a flag fires its trigger every time |
 | `flag-typed` | Flag values are typed |
-| `flag-unset` | A condition can only test that a flag equals a value |
-| `flier-ground-rate` | A monster moves at its ground rate |
-| `front-rank-width` | A one-cell area lets two fight side by side, whatever room it is in |
+| `flag-unset` | Conditions: equality, a count, and negation |
+| `flier-ground-rate` | A flying monster closes at its flying rate |
+| `front-rank-width` | How many fight side by side |
 | `gate-on-open` | A gate is checked when the party opens the door |
 | `gated-transition-listed` | A gate does not hide a transition |
+| `hidden-cache-search` | A cache is visible and can be emptied on sight, unless it is hidden |
+| `increment-flag` | `increment_flag` keeps a count |
 | `journal-order` | A trigger's journal entry comes last |
 | `keyed-no-stance` | A keyed encounter with no stance rolls its reaction |
-| `keyed-reopens` | A keyed encounter opens again on every step |
+| `keyed-reopens` | A keyed encounter opens again when the party walks back in |
 | `level-arrival-events` | Arriving on a level fires `level_entered`, then `area_entered` |
 | `load-stops` | A load never slows the party, and one overloaded member stops it |
-| `monster-pairs` | A monster's paired numbers can disagree |
+| `monster-pairs` | Validation refuses a monster whose paired numbers disagree |
 | `morale-checked` | The game checks morale, and only the referee sees the roll |
+| `negate-condition` | Conditions: equality, a count, and negation |
 | `noise-wandering` | Forcing a door brings wandering monsters, even at 0 in 6 |
 | `once-only` | A once-only trigger fires once in a game |
 | `parley-rerolls` | A fixed stance is only the opening reaction |
+| `party-aware` | What each stance does when the encounter opens; A fixed stance is only the opening reaction |
 | `passage-far-cell` | A passage stands on a wall, and the cell beyond it is sealed |
-| `place-party-events` | A referee's placement counts as arriving |
+| `place-party-events` | A referee's placement fires the landing area's trigger |
+| `quest-no-activation` | A quest with no activation is active from the start |
 | `quest-reward-by-hand` | A quest the referee completes pays nothing |
-| `referee-commands` | No command wounds, heals, or sets a stance |
+| `referee-commands` | What the referee's commands can and can't do |
 | `regeneration-fire` | What the regeneration parameters do |
 | `regeneration-heal` | What the regeneration parameters do |
 | `regeneration-revive` | What the regeneration parameters do |
 | `remove-coins-exact` | `remove_coins` makes no change |
-| `room-trap` | A room trap rolls 2 in 6 on every step and springs once |
+| `resolve-area` | A keyed group can be made absent, and `resolve_area` empties an area in advance |
+| `room-trap` | A room trap rolls on every step, at the chance it states |
 | `search-once` | A search is one roll for each character on each cell |
 | `secret-door-hides` | An undiscovered secret door is a wall |
 | `spawn-stance` | A spawned group rolls its reaction, unless it joins an open encounter |
 | `stance-opening` | What each stance does when the encounter opens |
 | `town-events` | The town |
-| `trap-search-cell` | A room trap can be searched for only from inside its area |
+| `trap-resets` | A room trap rolls on every step, at the chance it states |
+| `trap-search-cell` | A room trap can be found from the next cell |
 | `trigger-order` | Triggers fire in document order and read flags live |
 | `wandering-row-label` | A wandering row's name is the players' name for a mixed group |

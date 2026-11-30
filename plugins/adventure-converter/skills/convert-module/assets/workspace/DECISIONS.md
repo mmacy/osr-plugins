@@ -21,6 +21,10 @@ These are the plugin's defaults. Change one only with a reason.
 7. **Fidelity against play.** When the faithful version isn't playable or isn't fun, change it for play, keep the module's version in the referee's text, and record the change in the account.
 8. **No instruction to the referee that the referee's controls can't carry out.**
 
+When the owner plays with no referee (`"referee": "none"` in `workspace.json`), add this ruling and replace ruling 4 with it:
+
+9. **Nothing in play depends on a referee.** Every flag value is `setBy: 'game'`. The `instructions` export is empty in every file, and no trigger is only a prompt. The quest starts, advances, completes, and pays with no referee command: a quest that starts at the beginning has no activation, and a once-only journal line on first arrival restates its offer. Everything a player needs reaches the player in an area or feature description, a journal line, quest text, or a gate's message. Referee text is still written, briefly, as a record of what the module says, and nothing breaks if nobody reads it. The checker's output has no note that it acted as the referee: if it prints one, that is a defect to fix. The lint rules `no-referee` and `no-referee-text` and the checker enforce it.
+
 ## From the pilot
 
 ## Review round

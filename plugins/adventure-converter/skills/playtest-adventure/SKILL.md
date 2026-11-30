@@ -77,7 +77,7 @@ Rules that keep the player's decisions clean:
 3. When the referee's text tells the referee to do something, do it as a fair referee would, including what hurts the party.
 4. When a ruling would help the party, roll for it with `ref roll` or rule against the party. You are both sides, and one mind agreeing with itself isn't a ruling.
 5. Read the site's whole guidance (`ref view --level`) only when a ruling can't be made without it. It tells you the whole site. Count it and say what you still played after it.
-6. Hold every `audit`, and `ref story`, until you have written your measures and your level for every part you were assigned, and until your last game of a part has ended. An audit of a room the party will walk through again tells the players what is in it.
+6. Hold every `audit`, and `ref story`, until you have written your measures, your level, and sections 1 to 6 of the report for every part you were assigned, and until your last game of a part has ended. An audit of a room the party will walk through again tells the players what is in it.
 7. When the key names a flag to set, set it first and look at the scene. Close by hand only what is still open.
 
 [references/referee-policy.md](references/referee-policy.md) has a default for each kind of gap the game leaves to the referee, and the conventions for the players' side.
@@ -130,11 +130,24 @@ One site pass is one part of the adventure, played in a game of its own, from to
 8. **Leave when the players would.** See the next section.
 9. **Return to town.** Do what the referee's side asks on a return, by your policy sheet. Run `ledger`.
 10. **Go again if the players would.** A party that has unfinished business, coin, and living members goes back. Stop when the part is cleared, looted, fled for good, or the party is dead.
-11. **Measure.** Run `log --counts` and `ledger`, and fill in the counts, the hinge-roll table, and the level from [references/measurement.md](references/measurement.md). Do this before any audit.
-12. **Learn what you missed.** Open an `audit`: the full `ref log`, `ref view --level`, and `ref story --site <part>`. Write the "learned afterwards" section. Only now may you use `fork <new-slot>` to try the other branch of a decision or a hinge, because a fork shows you what the party didn't meet.
-13. **Write the report.**
+11. **Measure, then draft sections 1 to 6.** Run `log --counts` and `ledger`, and fill in the counts, the hinge-roll table, and the level from [references/measurement.md](references/measurement.md). Then write sections 1 to 6 of the report from your notes and save the file. Do both before any audit.
+12. **Learn what you missed.** Open an `audit`: the full `ref log`, `ref view --level`, and `ref story --site <part>`. Write section 7, "learned afterwards", and don't change sections 1 to 6: if the audit shows an earlier statement was wrong, say so in section 7. Only now may you use `fork <new-slot>` to try the other branch of a decision or a hinge, because a fork shows you what the party didn't meet.
+13. **Finish the report** (section 8 and the rest of the template).
 
 A part should take a few dozen to a few hundred commands. A budget in your brief counts player commands at the part, which is the `Commands` line for the part in `log --counts`. Report town commands beside it. Count the cost in decisions, not commands. If a part ends in under 30 commands with nothing left to do, or passes 300 with most of them steps, say so: both are findings. If the budget runs out before the party is done, stop at a return to town and report the session as unfinished.
+
+## An adventure with no referee
+
+When the lead's brief says the adventure is played with no referee (`"referee": "none"` in `workspace.json`, and a policy sheet for it), the referee's hat stays off until the audit. A solo player never reads a room's key or a line sent to the referee's screen, so during play:
+
+- Use no `ref` verb but `ref note`. The `start` step is one command, `ref note 'start: begin play'`. Take no `key` look, and don't read the referee's lines when the feed says some arrived: the tool says whether any asks the referee to act. Record such a cue with `ref note 'cue: ...'` without reading it.
+- Never set a flag, and never activate, advance, or complete a quest or an objective. If the game can't go on without a referee command, that is `stuck`: record it with `ref note 'stuck: <what the text asked for>'`, read only what you need, stop that line of play, and report it first.
+- Referee load is what the game needed: the cues that asked for an act and your `stuck` notes. Reads you chose to make are not load.
+- The audit comes last, as in step 12. Check each cue and each "what I still don't understand" line against the full referee log there.
+
+**When the audit is refused** by the session's permission system rather than by the game, leave it refused. Don't retry it, don't look for another route to the same text (a file under `.build/`, another verb, a fork), and don't ask another agent to run it. Record the refused command and the refusal text in your notes and in section 8, write section 7 as "not done: audit refused" with the counts it would have given marked "not counted", mark each finding whose layer depends on what the author intended as "unaudited", list your open questions for an auditor, and say in the first line of your hand-off that the audit was refused.
+
+**After an interruption** (a usage limit, a lost session), run `log -n 1` first: if the last command you meant to send isn't there, it wasn't accepted, so send it again, and if it is there, don't. Then run `look`, and read the encounter lines if a fight is open. Write the interruption's `#N` in your notes and in section 8.
 
 ## What to record while you play
 

@@ -6,7 +6,7 @@ export default {
   section: 'Light and sight',
   issue: 'osrlib-python#487',
   claim:
-    'A level has no setting for daylight. A search is refused for a character with no light and no infravision, and accepted for a dwarf.',
+    'A level is dark unless it sets light to daylight (a field since osrlib 2.18.0), and this probe tests a dark one. A search is refused for a character with no light and no infravision, and accepted for a dwarf.',
   async run(bench) {
     const game = await bench.game({
       levels: [

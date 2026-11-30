@@ -321,9 +321,12 @@ export function buildRound(args, view) {
 /** One line per declaration, in words, so every target is visible before the round is played. */
 export function describeDeclarations(declarations, view) {
   const names = new Map((view.party ?? []).map((m) => [m.id, m.name]));
-  const groupText = (id) => {
+  // The distance is the declarer's own, from the group's `member_distance_feet`: the group's `distance_feet` is measured from
+  // the party line, so it goes stale once a member has closed in. It is the fallback when the view has no member distances.
+  const groupText = (id, memberId) => {
     const g = (view.encounter?.groups ?? []).find((x) => x.id === id);
-    return g ? `${id} (${g.count} ${g.count === 1 ? g.label : g.label_plural ?? g.label + 's'}, ${g.distance_feet} feet)` : id;
+    const feet = g?.member_distance_feet?.[memberId] ?? g?.distance_feet;
+    return g ? `${id} (${g.count} ${g.count === 1 ? g.label : g.label_plural ?? g.label + 's'}, ${feet} feet)` : id;
   };
   return declarations.map((d) => {
     const who = `${names.get(d.character_id) ?? d.character_id} [${d.character_id}]`;
@@ -339,7 +342,7 @@ export function describeDeclarations(declarations, view) {
     if (d.item_id) parts.push(d.item_id);
     if (d.spell_id) parts.push(`${d.spell_id}${d.spell_mode ? ` (mode ${d.spell_mode})` : ''}${d.reversed ? ' reversed' : ''}`);
     if (d.move && d.action !== 'move' && d.move !== 'close') parts.push(`move ${d.move}`);
-    if (d.target_group_id) parts.push(`${verb === 'advance' ? 'toward' : 'at'} ${groupText(d.target_group_id)}`);
+    if (d.target_group_id) parts.push(`${verb === 'advance' ? 'toward' : 'at'} ${groupText(d.target_group_id, d.character_id)}`);
     if (d.targets?.length) parts.push(`targets ${d.targets.join(', ')}`);
     if (d.replacement_id) parts.push(`swapping with ${names.get(d.replacement_id) ?? d.replacement_id}`);
     if (d.back_stab) parts.push('as a back-stab');

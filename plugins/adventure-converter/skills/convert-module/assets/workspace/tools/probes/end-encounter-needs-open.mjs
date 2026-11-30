@@ -6,7 +6,7 @@ export default {
   section: "The referee's commands",
   issue: 'osrlib-python#483',
   claim:
-    'end_encounter is refused while no encounter is open, so neither a referee nor a trigger can resolve or empty a keyed area before the party walks into it.',
+    'end_encounter is refused while no encounter is open, so end_encounter cannot empty a keyed area before the party walks into it. (From osrlib 2.18.0 resolve_area can: see the probe resolve-area.)',
   async run(bench) {
     const game = await bench.game({
       levels: [

@@ -15,15 +15,15 @@ export const USAGE = `play.mjs ${TOOL_VERSION}: play the adventure from a termin
   node tools/play.mjs <slot> <verb> [arguments] [options]
 
 Player verbs
-  new '<party json>' <seed>        start a game (or: new --party <file.json> <seed>); --adventure <file> picks the adventure
+  new '<party json>' <seed>        start a game (or: new --party <file.json> <seed>); --adventure <file> picks the adventure; a character's "level" is raised to after the start
   new ... --dry-run                roll the characters and show their hit points and gold, start nothing
   look [--map-features]            the scene, with the map; --brief for what is new only
-  map                              the party's map alone
+  map                              the party's map alone (the same numbers and walked cells as look)
   do '<command json>'              send one play command, print its feed, then the scene
-  go <x>,<y>  |  go n n e          walk over known cells; stops at anything new and says why; reopens a known door that swung shut (--stop-at-doors stops there instead)
+  go <x>,<y>  |  go n n e          walk over cells the party has walked (a seen cell only as the last leg, else it stops before it and says why); stops at anything new and at a shut door the party never opened; reopens a door the party opened before that has swung shut (--stop-at-doors stops at every shut door)
   battle <orders>                  play one battle round for the party from short orders (run it with no orders for the list)
   light [member] [torch|lantern]   try to light a source until it catches (never when one already burns, without --force)
-  prepare                          rest a night, then prepare each caster's spells from the party file; prints the clock
+  prepare                          rest a night, then fill every caster's slots (party file spells, repeated; else the first spell offered); prints the clock
   sheet [member]                   full character sheets, packs, and spell modes
   journal                          the whole journal
   help [command_type [field]]      the commands legal now with their fields; or one command, or one field in full
@@ -35,7 +35,7 @@ Player verbs
   end                              delete the game from the server and mark the slot ended
 
 Referee verbs (use them only when a referee would act; each use counts in the log)
-  ref view [--level [n]] [--all-levels] [--dungeon <id>]   the key for the party's area and the features next to it, or a whole level
+  ref view [--level [n]] [--all-levels] [--dungeon <id>]   the key for the party's own area, or a whole level; --near adds the keys of features one step away and of the area that holds each
   ref view --cell <x>,<y>          the key for one cell the party has seen
   ref log [--all] [-n N]           lines that went to the referee's screen only, new ones since you last read
   ref flag <key> <value>           set a flag, as on the Story tab
@@ -63,7 +63,7 @@ Environment
 Reference: tools/play/README.md`;
 
 const VALUE_FLAGS = new Set(['url', 'adventure', 'bxvtt', 'root', 'seed', 'party', 'site', 'dungeon', 'n', 'tries', 'cell']);
-const BOOL_FLAGS = new Set(['brief', 'full', 'dry-run', 'dry', 'replace', 'auto-seed', 'all', 'counts', 'json', 'map', 'map-features', 'all-levels', 'force', 'no-referee', 'string', 'strict', 'no-rest', 'prompts', 'stop-at-doors', 'self-test', 'help-tool']);
+const BOOL_FLAGS = new Set(['brief', 'full', 'dry-run', 'dry', 'replace', 'auto-seed', 'all', 'counts', 'json', 'map', 'map-features', 'all-levels', 'force', 'no-referee', 'string', 'strict', 'no-rest', 'prompts', 'stop-at-doors', 'self-test', 'help-tool', 'near']);
 
 const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
@@ -146,7 +146,7 @@ const VERB_OPTIONS = {
   prepare: ['noRest', 'force'],
   help: ['all'],
   log: ['counts', 'json', 'n'],
-  'ref view': ['level', 'dungeon', 'allLevels', 'cell', 'all'],
+  'ref view': ['level', 'dungeon', 'allLevels', 'cell', 'all', 'near'],
   'ref log': ['all', 'n', 'prompts'],
   'ref flag': ['string'],
   'ref story': ['site', 'all'],

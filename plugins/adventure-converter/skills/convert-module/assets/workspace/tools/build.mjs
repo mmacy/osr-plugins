@@ -96,7 +96,7 @@ if (!options['no-lint']) {
     tables: existsSync(at('ref', 'catalogs', 'tables.json')) ? JSON.parse(readFileSync(at('ref', 'catalogs', 'tables.json'), 'utf8')).tables : null,
     items: itemFiles.length === 2 ? new Set(itemFiles.flatMap((file) => JSON.parse(readFileSync(file, 'utf8')).items.map((i) => i.id))) : null,
   };
-  const findings = lint(payload, built.parts, { declared: built.declared, inDocument: built.inDocument, bases: built.bases, records: built.records, catalog });
+  const findings = lint(payload, built.parts, { declared: built.declared, inDocument: built.inDocument, partial: Boolean(options.site), bases: built.bases, records: built.records, catalog });
   const { kept, allowed, stale } = applyAllow(findings, built.parts, built.lintOff);
   for (const finding of kept) {
     console.log(`${finding.level === 'error' ? 'lint ' : 'warn '} ${finding.rule}  ${finding.file}  ${finding.id}\n       ${finding.message}`);
@@ -119,6 +119,12 @@ const hash = shortHash(text);
 
 // The build's record, which dump-text.mjs and check.mjs read to tell the parts apart.
 const prefixOf = (name) => name.replace(/-/g, '_');
+// The part an id belongs to: the part whose name is the id, or starts it with an underscore after.
+// When one part's name starts another's (mill and mill-cellar), the longer name wins.
+const ownerOf = (id) =>
+  built.parts
+    .filter((part) => part.kind !== 'shared' && (id === prefixOf(part.name) || id.startsWith(`${prefixOf(part.name)}_`)))
+    .sort((a, b) => b.name.length - a.name.length)[0]?.name;
 const record = {
   // The path is relative to the workspace root.
   document: relative(ROOT, resolve(out)),
@@ -136,8 +142,8 @@ const record = {
       dungeons: (part.exports.dungeons ?? []).map((d) => d.id),
       triggers: (part.exports.triggers ?? []).map((t) => t.id),
       quests: (part.exports.quests ?? []).map((q) => q.id),
-      monsters: payload.monsters.filter((m) => m.id.startsWith(prefixOf(part.name))).map((m) => m.id),
-      items: payload.items.filter((i) => i.id.startsWith(prefixOf(part.name))).map((i) => i.id),
+      monsters: payload.monsters.filter((m) => ownerOf(m.id) === part.name).map((m) => m.id),
+      items: payload.items.filter((i) => ownerOf(i.id) === part.name).map((i) => i.id),
       hidden: part.hidden,
     })),
   monster_bases: Object.fromEntries(Object.entries(built.bases).filter(([id]) => payload.monsters.some((m) => m.id === id))),

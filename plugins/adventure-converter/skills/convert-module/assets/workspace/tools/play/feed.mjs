@@ -52,7 +52,7 @@ export function preflightBxvtt(bxvtt) {
 // Names that stand in for ids.
 
 export function emptyNames() {
-  return { members: {}, monsters: {}, groups: {}, items: {}, spells: {} };
+  return { members: {}, monsters: {}, groups: {}, items: {}, itemsPlural: {}, valuablePhrases: {}, areas: {}, spells: {} };
 }
 
 /** Add the names a player view states to a names object, keeping earlier names for things that have gone. */
@@ -62,11 +62,20 @@ export function namesFromView(view, base = emptyNames()) {
     monsters: { ...base.monsters },
     groups: { ...base.groups },
     items: { ...base.items },
+    itemsPlural: { ...base.itemsPlural },
+    valuablePhrases: { ...base.valuablePhrases },
+    areas: { ...base.areas },
     spells: { ...base.spells },
   };
   for (const m of view?.party ?? []) names.members[m.id] = m.name;
   Object.assign(names.items, view?.item_names ?? {});
+  Object.assign(names.itemsPlural, view?.item_names_plural ?? {});
+  Object.assign(names.valuablePhrases, view?.valuable_phrases ?? {});
   Object.assign(names.spells, view?.spell_names ?? {});
+  // The areas the party has entered, by the id a trap's reference ends in: "dungeon:level:area".
+  for (const level of view?.explored ?? []) {
+    for (const area of level.areas ?? []) names.areas[`${level.dungeon_id}:${level.level_number}:${area.id}`] = area.name;
+  }
   for (const g of view?.encounter?.groups ?? []) {
     names.groups[g.id] = { label: g.label, plural: g.label_plural ?? `${g.label}s` };
     const members = g.members ?? [];
@@ -87,8 +96,14 @@ export function nameOfThing(id, names) {
 /** Add the item names that events state, such as the ones in an item_acquired event. */
 function withEventNames(names, events) {
   const items = { ...names.items };
-  for (const e of events ?? []) Object.assign(items, e.item_names ?? {});
-  return { ...names, items };
+  const itemsPlural = { ...names.itemsPlural };
+  const valuablePhrases = { ...names.valuablePhrases };
+  for (const e of events ?? []) {
+    Object.assign(items, e.item_names ?? {});
+    Object.assign(itemsPlural, e.item_names_plural ?? {});
+    Object.assign(valuablePhrases, e.valuable_phrases ?? {});
+  }
+  return { ...names, items, itemsPlural, valuablePhrases };
 }
 
 /** Replace character, monster, and group ids in a sentence with names, and item and spell ids with item and spell names. */
@@ -100,6 +115,7 @@ export function nameIds(text, names) {
       if (names.groups[id]) return names.groups[id].plural;
       return id;
     })
+    .replace(/\b(?:valuable|magic-item)-\d+\b/g, (id) => names.valuablePhrases?.[id] ?? (names.items[id] ? withArticle(names.items[id]) : 'something'))
     .replace(SNAKE, (token) => (names.items[token] ?? names.spells[token] ?? token.replace(/_/g, ' ')));
 }
 
@@ -124,6 +140,106 @@ export function plainRejection(rejection, names) {
     .join(', ');
   return `${rejection.code.replace(/[._]/g, ' ')}${params ? ` (${params})` : ''}`;
 }
+
+// Wording that follows bxvtt 0.9.0 (packages/shared/src/text): events.ts for the lines, labels.ts for conditions, format.ts for lists and coins.
+
+/** What a creature does on gaining or losing a condition: [gained, removed]. From bxvtt's labels.ts. */
+const CONDITION_WORDS = {
+  paralysed: ['is paralysed', 'is no longer paralysed'],
+  asleep: ['falls asleep', 'wakes up'],
+  blind: ['is struck blind', 'can see again'],
+  charmed: ['is charmed', 'is no longer charmed'],
+  petrified: ['is turned to stone', 'turns back to flesh'],
+  diseased: ['falls ill with disease', 'is cured of disease'],
+  exhausted: ['is exhausted', 'is no longer exhausted'],
+  lycanthropy_incubation: ['is infected with lycanthropy', 'is no longer infected with lycanthropy'],
+  averted_eyes: ['looks away', 'looks up again'],
+  poisoned: ['is poisoned', 'is no longer poisoned'],
+  dead: ['dies', 'returns to life'],
+  silenced: ['is silenced', 'can speak again'],
+  entangled: ['is entangled', 'breaks free'],
+  afraid: ['is afraid', 'is no longer afraid'],
+  feebleminded: ['is feebleminded', 'is no longer feebleminded'],
+  invisible: ['turns invisible', 'becomes visible'],
+  turned: ['is turned and flees', 'is no longer turned'],
+  confused: ['is confused', 'is no longer confused'],
+  weakened: ['is weakened', 'is no longer weakened'],
+};
+
+const lowerFirst = (text) => (text ? text[0].toLowerCase() + text.slice(1) : text);
+const prettify = (id) => String(id).replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const conditionKey = (c) => (c === 'paralyzed' ? 'paralysed' : c);
+
+/** What a creature does on gaining a condition, as a verb phrase: "falls ill with disease". */
+export function conditionGained(condition) {
+  return CONDITION_WORDS[conditionKey(condition)]?.[0] ?? `is ${lowerFirst(prettify(conditionKey(condition)))}`;
+}
+
+/** What a creature does on losing a condition, as a verb phrase: "is cured of disease". */
+export function conditionRemoved(condition) {
+  return CONDITION_WORDS[conditionKey(condition)]?.[1] ?? `is no longer ${lowerFirst(prettify(conditionKey(condition)))}`;
+}
+
+/** A list of conditions with each shown once and its count: ["diseased", "diseased", "asleep"] becomes "diseased x2, asleep". */
+export function conditionList(conditions) {
+  const counts = new Map();
+  for (const c of conditions ?? []) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return [...counts].map(([c, n]) => (n > 1 ? `${c} x${n}` : c)).join(', ');
+}
+
+/** "a, b, and c", as bxvtt's joinList writes it. */
+export function joinList(items) {
+  if (items.length <= 1) return items[0] ?? '';
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+const COIN_NAMES = { pp: ['platinum piece', 'platinum pieces'], gp: ['gold piece', 'gold pieces'], ep: ['electrum piece', 'electrum pieces'], sp: ['silver piece', 'silver pieces'], cp: ['copper piece', 'copper pieces'] };
+
+/** Coins as list items, highest denomination first: "3 gold pieces", "4 silver pieces". */
+export function coinParts(coins) {
+  return ['pp', 'gp', 'ep', 'sp', 'cp'].flatMap((d) => {
+    const n = coins?.[d] ?? 0;
+    return n === 0 ? [] : [`${n.toLocaleString('en-US')} ${COIN_NAMES[d][n === 1 ? 0 : 1]}`];
+  });
+}
+
+const withArticle = (phrase) => `${/^(uni|use|usu|uri|ute|eu|one)/i.test(phrase) ? 'a' : /^(hour|honest|heir)/i.test(phrase) ? 'an' : /^[aeiou]/i.test(phrase) ? 'an' : 'a'} ${phrase}`;
+
+/** Items as bxvtt's itemList writes them: a valuable by its phrase as the server states it, repeats grouped, unnamed ones as "something". */
+export function itemList(ids, names) {
+  const groups = new Map();
+  let unnamed = false;
+  for (const id of ids ?? []) {
+    const phrase = names.valuablePhrases?.[id];
+    const one = names.items[id];
+    if (!phrase && !one) {
+      unnamed = true;
+      continue;
+    }
+    const key = phrase ?? one;
+    const group = groups.get(key) ?? { phrase, one, many: names.itemsPlural?.[id] ?? (one ? `${one}s` : undefined), count: 0 };
+    group.count += 1;
+    groups.set(key, group);
+  }
+  const parts = [...groups.values()].map((g) => (g.count === 1 ? g.phrase ?? withArticle(g.one) : `${g.count} ${g.many ?? g.one}`));
+  if (unnamed) parts.push(parts.length ? 'something else' : 'something');
+  return parts;
+}
+
+/** The goods an event moved, as bxvtt's goodsText writes them: items, then exact coins or their worth in gold. */
+export function goodsText(event, names) {
+  const parts = itemList(event.item_ids, names);
+  const coins = coinParts(event.coins);
+  if (coins.length) parts.push(...coins);
+  else if (event.coins_gp_value > 0) parts.push(`${event.coins_gp_value.toLocaleString('en-US')} gp in coin`);
+  return parts.length ? joinList(parts) : 'a few coins';
+}
+
+// The events that follow a sprung trap in one result: its saves, its damage, and what it does to each member.
+const TRAP_RESULT_EVENTS = new Set(['saving_throw_rolled', 'damage_dealt', 'damage_absorbed', 'condition_gained', 'effect_attached', 'hit_points_reported', 'death']);
+
+const ITEM_VERBS = { purchase: 'buys', grant: 'receives', treasure: 'takes' };
 
 /**
  * One line per event, from the event's own fields. Falls back to the server's English line for an event type it
@@ -150,8 +266,65 @@ export function plainLines(events, messages, names, { only } = {}) {
           : `${who(event.attacker_id, names)} attacks ${who(event.defender_id, names)} with ${event.attack_name}: rolled ${event.roll} ${signed(event.modifier ?? 0)} = ${event.total}, needed ${event.required} against armour class ${event.defender_ac}. ${result[0].toUpperCase()}${result.slice(1)}.`;
         break;
       }
-      case 'damage_dealt':
-        text = `${who(event.target_id, names)} takes ${event.amount} damage${(event.rolls ?? []).length ? ` (dice ${event.rolls.join(', ')})` : ''}.`;
+      case 'damage_dealt': {
+        // bxvtt: "<target> takes <n> damage from <attacker>." The attacker is the breathing monster for a breath, which no other event names.
+        const by = event.attacker_id ? ` from ${who(event.attacker_id, names)}` : '';
+        const extras = [(event.rolls ?? []).length ? `dice ${event.rolls.join(', ')}` : '', (event.keys ?? []).length ? `damage type ${event.keys.join(', ')}` : ''].filter(Boolean);
+        text = `${who(event.target_id, names)} takes ${event.amount} damage${by}${extras.length ? ` (${extras.join('; ')})` : ''}.`;
+        break;
+      }
+      case 'damage_absorbed':
+        text = `${event.attacker_id ? `${who(event.attacker_id, names)}'s attack` : 'The attack'} has no effect on ${who(event.target_id, names)}${(event.keys ?? []).length ? ` (absorbed: ${event.keys.join(', ')})` : ''}.`;
+        break;
+      case 'condition_gained':
+        text = `${who(event.target_id, names)} ${conditionGained(event.condition)}.`;
+        break;
+      case 'condition_removed':
+        text = `${who(event.target_id, names)} ${conditionRemoved(event.condition)}.`;
+        break;
+      case 'trap': {
+        const target = event.character_id ? who(event.character_id, names) : undefined;
+        const [dungeonId, level, place] = String(event.trap_ref ?? '').split(':');
+        const area = names.areas?.[`${dungeonId}:${level}:${place}`];
+        const beyond = event.direction ? ` beyond the ${event.direction} door` : '';
+        if (event.code === 'exploration.trap.sprung') {
+          // The event's character is the member who set the trap off (the first living member for a trap in a room), "set even when the
+          // trap hits the whole party", and no field says whom it hits. The events that follow do: a trap that saves, hurts, or afflicts
+          // more than one member names them all. bxvtt words every sprung trap "on <member>"; this is the tool's addition.
+          const hit = new Set();
+          for (let i = index + 1; i < events.length && TRAP_RESULT_EVENTS.has(events[i].event_type); i += 1) {
+            const id = events[i].target_id;
+            if (typeof id === 'string' && id.startsWith('character-')) hit.add(id);
+          }
+          text = hit.size > 1 ? 'A trap springs on the party.' : `${target ? `A trap springs on ${target}.` : 'A trap springs.'}`;
+          // A treasure trap (a feature id) gets no area, and an area the party hasn't entered is not named.
+          if (typeof event.feature_id !== 'string' && area) text += ` (Trap: ${area}.)`;
+        } else if (event.code === 'exploration.trap.safe') text = "The trap doesn't go off.";
+        else if (event.code === 'exploration.trap.found') text = `${target ?? 'The party'} finds a trap${beyond}.`;
+        else if (event.code === 'exploration.trap.removed') text = `${target ?? 'The party'} removes the trap.`;
+        else if (event.code === 'exploration.trap.removal_failed') text = `${target ?? 'The party'} fails to remove the trap.`;
+        else text = fallback;
+        break;
+      }
+      case 'location_entered': {
+        // The server's own line names the area by its id ("enters area entrance hall"). bxvtt names it as the party's view does,
+        // with a leading "The" in lower case in the middle of a sentence. An event with narrative text keeps the server's line.
+        const area = event.location_kind === 'area' && !event.narrative ? names.areas?.[`${event.dungeon_id}:${event.level_number}:${event.location_id}`] : undefined;
+        text = area ? `The party enters ${area.replace(/^The /, 'the ')}.` : fallback;
+        break;
+      }
+      case 'items_dropped':
+        text = Array.isArray(event.item_ids) && event.character_id ? `${who(event.character_id, names)} drops ${goodsText(event, names)}.` : fallback;
+        break;
+      case 'items_given':
+        text = Array.isArray(event.item_ids) && event.character_id && event.recipient_id ? `${who(event.character_id, names)} gives ${goodsText(event, names)} to ${who(event.recipient_id, names)}.` : fallback;
+        break;
+      case 'items_left_behind':
+        text = Array.isArray(event.item_ids) ? `The party can't carry it all and leaves behind ${goodsText(event, names)}.` : fallback;
+        break;
+      case 'item_acquired':
+        // An event with no item list (an older server) keeps the server's own line.
+        text = Array.isArray(event.item_ids) && event.character_id ? `${who(event.character_id, names)} ${ITEM_VERBS[event.origin] ?? 'gets'} ${goodsText(event, names)}.` : fallback;
         break;
       case 'death':
         text = `${who(event.target_id, names)} dies.`;

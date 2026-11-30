@@ -12,12 +12,12 @@ argument-hint: <path to the module PDF, or to an existing workspace>
 
 # Convert a module
 
-You lead a conversion. The owner gives you a module as a PDF. You deliver one adventure document that keeps as much of the module as the format can hold and that is fun to play, plus an account of every change so the owner can strike what they dislike.
+You lead a conversion. The owner gives you a module as a PDF, or as an image of a one-page module. You deliver one adventure document that keeps as much of the module as the format can hold and that is fun to play, plus an account of every change so the owner can strike what they dislike.
 
 Two things define success, and the second is the one a lead forgets:
 
 - **It works.** The document validates, and the checker plays every trigger, gate, quest, and cache through the rules server.
-- **It is fun.** Blind playtesters, who have read nothing but what players read, find decisions to make and things to discover. A conversion that passes every check can still play as a list of rooms. In the run this skill comes from, two thirds of the effort came after the first full check passed.
+- **It is fun.** Blind playtesters, who have read nothing but what players read, find decisions to make and things to discover. Fun is not safety: these are old-school adventures, and a party that dies after a warning it chose to ignore has had the game the module offers. A conversion that passes every check can still play as a list of rooms. In the run this skill comes from, two thirds of the effort came after the first full check passed.
 
 You coordinate, rule, and review. Subagents build, audit, and play. Do the work yourself only when the module is a single small site.
 
@@ -26,14 +26,16 @@ You coordinate, rule, and review. Subagents build, audit, and play. Do the work 
 1. If the argument is a workspace that has a `RUN.md`, read `RUN.md` and `DECISIONS.md` and resume at the phase they record. Skip to that phase below.
 2. Otherwise read [references/intake-and-survey.md](references/intake-and-survey.md) and start at phase 1.
 
-The other skills in this plugin hold what each role needs. You don't need to read them all, but read these two before you brief anyone:
+The other skills in this plugin hold what each role needs. You don't need to read them all, but read these three before you ask the owner anything, write the rule-system sheet, or brief anyone:
 
+- [old-school-play.md](../playtest-adventure/references/old-school-play.md): how B/X is meant to play, and the one test that separates a defect from the genre working as designed. It is filed with the playtest skill and it governs your rulings from intake onward. A lead who meets it only at the first play round will keep cutting the adventure until nobody dies.
 - [who-reads-what.md](../adventure-format/references/who-reads-what.md): which text reaches players and which reaches the referee. A wrong belief here sends every builder wrong at once.
 - [engine-behaviour.md](../adventure-format/references/engine-behaviour.md): what the game does that the format's documentation doesn't say. Run the probes it describes before you trust it.
 
 ## Rules that hold for the whole run
 
 - **The module stays private.** The workspace is outside any public repository or ignored by it. Nothing from the module goes into a commit, an issue, a pull request, a message to another project, or a web search. An upstream issue describes a defect with invented content.
+- **Scale by the book, once, and then stop.** When the owner's party differs from the one the module was written for, suit the danger to it the way the rules do, as [rule-systems.md](../adventure-format/references/rule-systems.md#scale-to-the-party-by-the-book-once) says: on the rule-system sheet, by a stated rule, before the pilot. After that no number moves because a character died. Lethal is fine. A danger is fair when the players could have known and could have chosen, and your work is to put the warning and the way round on the players' screen. A death after a warning is a result to report to the owner, never a finding to fix, and a party that dies or gives up is not a reason for another round. Cutting the adventure until nobody dies is the mistake this rule exists to prevent.
 - **Never implement a rule.** The rules server decides what is legal and what happens. A conversion restates the module's numbers in B/X terms and places content. It doesn't build a foreign rule out of triggers.
 - **One owner per file.** Each builder edits one source file and builds it alone. Reviewers and playtesters edit nothing.
 - **Every ruling has recipients.** A ruling goes in `DECISIONS.md` with the agents who must act on it, and you check each one off when it reports. A ruling nobody was sent to is a defect in your process.
@@ -49,7 +51,7 @@ Each phase ends with a condition. Don't start the next phase until it holds.
 
 ### 1. Intake
 
-Ask the owner the questions that change the work, create the workspace, extract the module, get a rules server, dump the catalogs, and run the probes. Open the PDF's first page for the adventure's name before you create the workspace. If you get it wrong, change `name` in `workspace.json` afterwards. Details and the exact questions: [references/intake-and-survey.md](references/intake-and-survey.md).
+Ask the owner the questions that change the work, create the workspace, extract the module, get a rules server, dump the catalogs, and run the probes. Open the PDF's first page for the adventure's name before you create the workspace. If you get it wrong, change `name` in `workspace.json` afterwards. Details and the exact questions: [references/intake-and-survey.md](references/intake-and-survey.md). When the owner will play with no referee at all, add `--no-referee` to `init-workspace.mjs` and paste the no-referee ruling from the template's `DECISIONS.md` before the survey: it changes what every builder, reviewer, and playtester does.
 
 ```sh
 node "${CLAUDE_SKILL_DIR}/scripts/init-workspace.mjs" <workspace> --slug <adventure-slug> --name "<Adventure name>" --pdf <path to the PDF>
@@ -144,7 +146,7 @@ You rule on these, quickly, in `DECISIONS.md`. The defaults below held up in pla
 - **Something the module leaves to the referee at a spot.** A referee prompt at that spot, naming the command.
 - **Fees the module doesn't state.** A default by kind of patron, marked as the conversion's.
 - **Units.** Treasure and anything else in the module's own units is converted once, by a table and a seed, never by hand.
-- **Fidelity against play.** When a faithful version isn't playable or isn't fun, change it for play, keep what the module says in the referee's text, and record the change in the account. The owner can reverse it.
+- **Fidelity against play.** When a faithful version isn't playable or isn't fun, change it for play, keep what the module says in the referee's text, and record the change in the account. The owner can reverse it. "Not playable" means the game can't run it or the players can't discover it. It never means that characters die: see "Scale by the book, once, and then stop".
 - **Instructions to the referee.** None that the referee's controls can't carry out.
 
 The patterns behind these are in [patterns.md](../adventure-format/references/patterns.md).

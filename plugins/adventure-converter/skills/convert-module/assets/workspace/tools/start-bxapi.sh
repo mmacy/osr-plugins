@@ -5,7 +5,7 @@
 #        tools/start-bxapi.sh --stop [port]
 #
 # The server runs from $BXAPI_DIR when that is set. Otherwise the script clones
-# https://github.com/mmacy/bxapi at the tag $BXAPI_TAG (default v0.4.0, the version this toolkit was
+# https://github.com/mmacy/bxapi at the tag $BXAPI_TAG (default v0.10.0 with osrlib 2.18.0, the version this toolkit was
 # tested with) into .build/bxapi and runs that. It needs git and uv (https://docs.astral.sh/uv/).
 #
 # The port is the argument, then $BXAPI_PORT, then 8651. The script refuses a port that something
@@ -79,7 +79,7 @@ if [ -n "${BXAPI_DIR:-}" ]; then
     exit 1
   fi
 else
-  TAG="${BXAPI_TAG:-v0.4.0}"
+  TAG="${BXAPI_TAG:-v0.10.0}"
   DIR="$BUILD/bxapi"
   if [ ! -d "$DIR/.git" ]; then
     if ! command -v git >/dev/null 2>&1; then

@@ -162,14 +162,20 @@ function flagsDocument(parts, payload, complete, kept = []) {
   const uses = payload ? flagUses(payload) : [];
   const entries = [...parts.flatMap((part) => part.flags), ...kept].map((entry) => ({
     ...entry,
-    sets: uses.filter((use) => use.key === entry.key && use.value === entry.value && use.how === 'set').map((use) => use.where),
-    answers: uses
-      .filter((use) => use.key === entry.key && use.how !== 'set' && (use.value === entry.value || use.value === null))
-      .map((use) => use.where),
+    // Local change (osrlib 2.18.0): a count's values are exported as text and written as numbers,
+    // and an increment (a set with no value) writes every count in turn.
+    sets: [...new Set(uses.filter((use) => use.key === entry.key && (String(use.value) === String(entry.value) || use.value === null) && use.how === 'set').map((use) => use.where))],
+    answers: [
+      ...new Set(
+        uses
+          .filter((use) => use.key === entry.key && use.how !== 'set' && (String(use.value) === String(entry.value) || use.value === null))
+          .map((use) => use.where),
+      ),
+    ],
   }));
   const declared = new Set(entries.map((entry) => `${entry.key}=${entry.value}`));
   const undeclared = uses
-    .filter((use) => use.value !== null && !declared.has(`${use.key}=${use.value}`))
+    .filter((use) => use.value !== null && !declared.has(`${use.key}=${String(use.value)}`))
     .map((use) => ({ key: use.key, value: use.value, where: use.where }));
   return {
     adventure: workspace().slug,
@@ -185,6 +191,10 @@ function flagsDocument(parts, payload, complete, kept = []) {
 function flagsMarkdown(doc) {
   const lines = [`# Flags of ${doc.adventure}`, ''];
   lines.push('This file is written by `node tools/flags.mjs` and by the full build. Don\'t edit it: change the `flags` export of the module that declares the flag.', '');
+  // One count at the top, so a reviewer of an adventure with no referee needn't read the table for it.
+  const byReferee = doc.flags.filter((f) => f.setBy !== 'game');
+  const acted = doc.flags.filter((f) => f.acts);
+  lines.push(`Values a referee sets (setBy referee or either): ${byReferee.length}. Values a referee acts on: ${acted.length}.`, '');
   const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\n/g, ' ');
   for (const module of doc.modules) {
     const mine = doc.flags.filter((entry) => entry.module === module.name);

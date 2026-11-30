@@ -34,6 +34,11 @@ export const QUIET_EVENTS = new Set([
 
 const COIN_CP = { pp: 500, gp: 100, ep: 50, sp: 10, cp: 1 };
 
+/** The value of a coins object ({pp, gp, ep, sp, cp}), in copper pieces. */
+export function coinCp(coins) {
+  return Object.entries(coins ?? {}).reduce((sum, [coin, count]) => sum + (COIN_CP[coin] ?? 0) * (count ?? 0), 0);
+}
+
 /** The value of every member's purse, in copper pieces, from a player view. */
 export function purseCp(view) {
   let total = 0;
@@ -212,6 +217,9 @@ export function formatCounts(counts) {
   return out.join('\n');
 }
 
+/** True for a log entry that is a referee's own grant_coins or grant_item: a ruling, not pay from a quest or a trigger. */
+const handGrant = (e) => e.kind === 'referee' && (e.commands ?? []).some((c) => c === 'grant_coins' || c === 'grant_item');
+
 /** One row per return to town, from the log. */
 export function computeLedger(entries) {
   const rows = [];
@@ -237,6 +245,7 @@ export function computeLedger(entries) {
       levels: sinceEvents.filter((e) => e.event_type === 'character_leveled_up').length,
       deaths: slice.flatMap((e) => (e.deaths ?? []).map((d) => d.name)),
       quests: sinceEvents.filter((e) => e.event_type === 'quest_completed').map((e) => e.name),
+      grantedCp: 0,
       commands: slice.filter((e) => e.kind !== 'referee').length,
       refereeActions: slice.filter((e) => e.kind === 'referee').reduce((s, e) => s + (e.commands ?? []).length, 0),
       spentCp: 0,
@@ -244,6 +253,11 @@ export function computeLedger(entries) {
       leftTown: false,
       _index: index,
     });
+    // Coins granted by a quest or a trigger since the last return. A referee's own grant_coins or grant_item is a ruling, not pay, so it stays out.
+    for (const e of slice) {
+      if (handGrant(e)) continue;
+      for (const ev of e.ledgerEvents ?? []) if (ev.event_type === 'item_acquired' && ev.origin === 'grant') rows.at(-1).grantedCp += coinCp(ev.coins);
+    }
     from = index + 1;
   });
   // Coins spent in town: purse falls on commands given in town after a return, until the party leaves.
@@ -253,6 +267,9 @@ export function computeLedger(entries) {
       const e = entries[j];
       if (e.site === 'town' && typeof e.purseDeltaCp === 'number' && e.purseDeltaCp < 0) row.spentCp += -e.purseDeltaCp;
       if (e.site === 'town') for (const ev of e.ledgerEvents ?? []) if (ev.event_type === 'treasure_sold') row.soldGp += ev.gp_value ?? 0;
+      // A quest reported in town completes after the return, so it and its pay belong to this return's row too.
+      if (e.site === 'town') for (const ev of e.ledgerEvents ?? []) if (ev.event_type === 'quest_completed') row.quests.push(ev.name);
+      if (e.site === 'town' && !handGrant(e)) for (const ev of e.ledgerEvents ?? []) if (ev.event_type === 'item_acquired' && ev.origin === 'grant') row.grantedCp += coinCp(ev.coins);
       if (e.commandType === 'enter_dungeon') row.leftTown = true;
     }
   });
@@ -270,7 +287,7 @@ export function formatLedger(rows) {
         `${r.day} ${r.time}`,
         r.parts.join(', ') || 'none',
         `${r.xpEach} (monsters ${r.monsterXp}, treasure ${r.treasureGp}${r.survivors != null ? `, ${r.survivors} survivors` : ''})`,
-        `${r.treasureGp} treasure${r.soldGp ? `, ${r.soldGp} sold` : ''}`,
+        `${r.treasureGp} treasure${r.grantedCp ? `, ${gp(r.grantedCp)} granted by a quest or trigger` : ''}${r.soldGp ? `, ${r.soldGp} sold` : ''}`,
         `${gp(r.spentCp)}${r.leftTown ? '' : ' so far'}`,
         r.deaths.length ? r.deaths.join(', ') : 'none',
         r.quests.length ? r.quests.join(', ') : 'none',

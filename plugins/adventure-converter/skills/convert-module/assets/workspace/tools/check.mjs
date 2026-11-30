@@ -14,10 +14,18 @@
 //   8. --only and --site run part of the checks, and each section prints its time
 //   9. a quest only the referee starts, and a trigger on any write to a flag, are checked
 //  10. a quest that completes on any one objective reports which objective completed it
+//  11. (osrlib 2.18.0) a count moved by increment_flag and tested by flag_at_least is reached by
+//      making its incrementing triggers fire, a negated flag condition is left alone, a quest with
+//      no activation that the session starts active needs no referee, and a template keyed in
+//      several areas is fought in an area not yet fought
+//  12. (osrlib 2.18.0) the party carries flasks of oil and throws them at a monster that only fire
+//      harms, as a party at the table would
+//  13. with "referee": "none" in workspace.json, every act the checker takes as the referee (a flag
+//      set, an item given, a monster spawned, a quest started) fails the trigger or quest
 import { readFileSync, existsSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { DIRECTIONS, carvedCells, edgeOf, opposite, renderLevel, step } from './lib.mjs';
-import { ROOT, at, cli, fail, serverUrl, shortHash, shown } from './workspace.mjs';
+import { ROOT, at, cli, fail, noReferee, serverUrl, shortHash, shown } from './workspace.mjs';
 
 const USAGE = `
 Usage: node tools/check.mjs <file> [--no-maps] [--only <id prefix>[,<id prefix>...]] [--site <name>] [--url <server>]
@@ -62,6 +70,10 @@ const itemSeconds = Number(process.env.CHECK_ITEM_SECONDS ?? 180);
 // Reporting.
 
 let failures = 0;
+// Local change 13: an adventure nobody referees fails where the checker had to act as the referee.
+// The example site is the model of an adventure with a referee, so its ids (example_...) are left out.
+const NO_REFEREE = noReferee();
+const refereeActsFail = (id, session) => NO_REFEREE && session.refereeActs.length > 0 && !String(id).startsWith('example_');
 const report = {
   section(title) {
     console.log(`\n== ${title}`);
@@ -290,7 +302,17 @@ class Session {
     this.view = null;
     this.mode = 'town';
     this.notes = [];
+    // Local change 13: what the checker did as the referee, which no referee does when there is none.
+    this.refereeActs = [];
     this.abandoned = false;
+    // Local change 11: the keyed areas this game has fought to the end.
+    this.fought = new Set();
+  }
+
+  // A note on something the checker did as the referee would.
+  actedAsReferee(text) {
+    this.notes.push(text);
+    this.refereeActs.push(text);
   }
 
   async command(body) {
@@ -416,7 +438,12 @@ async function newSession(adventureId, adventure, party) {
   if (instanceId) {
     await session.must({ command_type: 'unequip_item', character_id: fighter.id, item_id: 'sword' });
     await session.must({ command_type: 'equip_item', character_id: fighter.id, item_id: instanceId });
-  } else if (!weaponNoted) {
+  }
+  // Local change 12: oil for a monster that only fire harms.
+  for (const member of session.view.party) {
+    await session.command({ command_type: 'grant_item', character_id: member.id, item_id: 'oil_flask', quantity: 10 });
+  }
+  if (!instanceId && !weaponNoted) {
     weaponNoted = true;
     report.note(`the server would not give the test party the weapon ${weapon}, so a monster that only magic harms can't be defeated. Set CHECK_WEAPON to a magic weapon's id from ref/catalogs/magic-items.json.`);
   }
@@ -478,7 +505,13 @@ async function fight(session) {
       }
       return { character_id: id, action: 'move', move: 'close', target_group_id: enemy.id };
     };
-    let declarations = encounter.declarers.map(declare);
+    // Local change 12: a monster only fire harms takes thrown oil from everyone.
+    // The group view names the family, not the template.
+    const template = session.adventure.monsters.find((m) => m.id === enemy.template_id || (enemy.family_id && m.family_id === enemy.family_id));
+    const harmedBy = template?.defenses?.harmed_only_by ?? [];
+    const fireOnly = harmedBy.includes('fire') && !harmedBy.includes('magic');
+    const burn = (id) => ({ character_id: id, action: 'use_item', item_id: 'oil_flask', target_group_id: enemy.id });
+    let declarations = encounter.declarers.map(fireOnly ? burn : declare);
     let outcome = await session.command({ command_type: 'resolve_battle_round', declarations });
     if (!outcome.accepted) {
       const refused = new Set(outcome.rejections.map((r) => r.params?.character).filter(Boolean));
@@ -522,7 +555,7 @@ async function enterArea(session, dungeonId, level, area, conditions = []) {
     // them can change a flag the caller set (a prowling monster met next door). Set it back.
     const flags = conditions.length > 0 ? (await session.referee()).flags : {};
     for (const condition of conditions) {
-      if (condition.condition_type !== 'flag_equals' || flags[condition.key] === condition.value) continue;
+      if (condition.condition_type !== 'flag_equals' || condition.negate || flags[condition.key] === condition.value) continue;
       session.notes.push(
         `flag ${condition.key} no longer held after the party was placed beside ${area.id}: the checker set it to ${JSON.stringify(condition.value)} again`,
       );
@@ -583,7 +616,49 @@ function findArea(adventure, dungeonId, levelNumber, areaId) {
 // trying to fire, so a ring is followed once and then another setter is tried.
 const settersInProgress = new Set();
 
+// Local change 11: the triggers that add to a count.
+function incrementers(adventure, key) {
+  return adventure.triggers.filter((t) => t.consequences.some((c) => c.command_type === 'increment_flag' && c.key === key));
+}
+
+// Local change 11: make a count reach `target`, exactly when `exact` is set, by making the triggers
+// that increment it fire. A setter whose event no longer adds to the count is dropped.
+async function satisfyCount(session, key, target, exact) {
+  const read = async () => {
+    const value = (await session.referee()).flags[key];
+    return Number.isInteger(value) ? value : 0;
+  };
+  let count = await read();
+  if (exact && count > target) throw new Error(`the count ${key} is already ${count}, past ${target}`);
+  const setters = incrementers(session.adventure, key);
+  const spent = new Set();
+  while (count < target) {
+    const setter = setters.find((t) => !spent.has(t.id) && !settersInProgress.has(t.id));
+    if (!setter) throw new Error(`the count ${key} stopped at ${count}: no trigger can add to it again`);
+    settersInProgress.add(setter.id);
+    try {
+      await satisfy(session, setter.when, setter.conditions);
+    } catch (error) {
+      spent.add(setter.id);
+    } finally {
+      settersInProgress.delete(setter.id);
+    }
+    await session.calm();
+    const now = await read();
+    if (now === count || !setter.repeatable) spent.add(setter.id);
+    count = now;
+  }
+}
+
 async function satisfyFlag(session, key, wantedValue) {
+  if (incrementers(session.adventure, key).length > 0) {
+    // A write of any value is one more increment. A whole number is a count to reach exactly.
+    if (wantedValue === null || wantedValue === undefined) {
+      const value = (await session.referee()).flags[key];
+      return satisfyCount(session, key, (Number.isInteger(value) ? value : 0) + 1, false);
+    }
+    if (Number.isInteger(wantedValue)) return satisfyCount(session, key, wantedValue, true);
+  }
   const referee = await session.referee();
   let value = wantedValue;
   // Local change 9: a pattern with no value matches any write. Use a value a trigger sets, or one
@@ -606,9 +681,11 @@ async function satisfyFlag(session, key, wantedValue) {
     .sort((a, b) => cost(a) - cost(b))[0];
   // Local change 2: some flags are the referee's to set. When no trigger sets a flag, or every
   // trigger that sets it is already being tried, set it as the referee would, and say so.
-  if (!setter || wantedValue === null || wantedValue === undefined) {
-    session.notes.push(
-      setters.length === 0 || wantedValue === null || wantedValue === undefined
+  // A pattern with no value is answered by any write, so a trigger that sets the flag serves it
+  // too. The checker acts as the referee only when no trigger can.
+  if (!setter) {
+    session.actedAsReferee(
+      setters.length === 0
         ? `flag ${key} is the referee's to set: the checker set it to ${JSON.stringify(value)}`
         : `flag ${key} is set to ${JSON.stringify(value)} only by triggers that need it set first: the checker set it as the referee`,
     );
@@ -638,11 +715,18 @@ function homeDungeon(adventure, templateId) {
 // Make the event a pattern matches happen, after making its conditions hold.
 async function satisfy(session, pattern, conditions = []) {
   const adventure = session.adventure;
+  // Local change 11: counts this call moved to meet a condition. The last increment was itself a
+  // write of the count, so a pattern on any write of it has already matched.
+  const countsMoved = new Set();
   for (const condition of conditions) {
     if (condition.condition_type === 'has_item' && !session.carries(condition.item_id)) {
       await satisfy(session, { pattern_type: 'item_acquired', item_id: condition.item_id });
-    } else if (condition.condition_type === 'flag_equals') {
+    } else if (condition.condition_type === 'flag_equals' && !condition.negate) {
       await satisfyFlag(session, condition.key, condition.value);
+    } else if (condition.condition_type === 'flag_at_least' && !condition.negate) {
+      const before = (await session.referee()).flags[condition.key];
+      await satisfyCount(session, condition.key, condition.value, false);
+      if ((await session.referee()).flags[condition.key] !== before) countsMoved.add(condition.key);
     }
   }
   switch (pattern.pattern_type) {
@@ -682,7 +766,8 @@ async function satisfy(session, pattern, conditions = []) {
             ...level.features.map((feature) => [null, feature]),
           ];
           for (const [area, feature] of holders) {
-            if (![...feature.item_ids, ...feature.magic_item_ids].includes(pattern.item_id)) continue;
+            const held = [...feature.item_ids, ...feature.magic_item_ids, ...(feature.magic_items ?? []).map((item) => item.template_id)];
+            if (!held.includes(pattern.item_id)) continue;
             if (area) {
               await enterArea(session, dungeon.id, level, area);
               // From osrlib 2.17.0 the area's monsters guard its caches while they stand. Send
@@ -693,6 +778,20 @@ async function satisfy(session, pattern, conditions = []) {
               await session.calm();
             }
             await session.place(dungeon.id, level.number, feature.cell ?? area.cells[0]);
+            // From osrlib 2.18.0 a cache with `hidden: true` can't be taken until it is found. Fire the
+            // trigger that reveals it, if one does. Otherwise reveal it, which stands for a search
+            // that succeeds: a player's act, so it is not counted as the referee's.
+            if (feature.hidden) {
+              const reveals = (c) => c.command_type === 'set_hidden_state' && c.feature_id === feature.id && c.found !== false;
+              const revealer = adventure.triggers.find((trigger) => trigger.consequences.some(reveals));
+              if (revealer) await satisfy(session, revealer.when, revealer.conditions);
+              else {
+                session.notes.push(`${feature.id} is a hidden cache that no trigger reveals: the checker revealed it, as a search that succeeds would`);
+                await session.must({ command_type: 'set_hidden_state', source: null, dungeon_id: dungeon.id, level_number: level.number, feature_id: feature.id, x: null, y: null, side: null, found: true });
+              }
+              await session.calm();
+              await session.place(dungeon.id, level.number, feature.cell ?? area.cells[0]);
+            }
             return session.must(
               { command_type: 'take_treasure', feature_id: feature.id, recipient_id: session.first.id },
               `taking ${feature.id}`,
@@ -706,7 +805,7 @@ async function satisfy(session, pattern, conditions = []) {
         trigger.consequences.some((c) => c.command_type === 'grant_item' && c.item_id === pattern.item_id),
       );
       if (giver) return satisfy(session, giver.when, giver.conditions);
-      session.notes.push(`item ${pattern.item_id} is in no cache and no trigger gives it: the checker gave it as the referee`);
+      session.actedAsReferee(`item ${pattern.item_id} is in no cache and no trigger gives it: the checker gave it as the referee`);
       return session.must({
         command_type: 'grant_item',
         character_id: session.first.id,
@@ -716,8 +815,9 @@ async function satisfy(session, pattern, conditions = []) {
     case 'monster_defeated': {
       for (const dungeon of adventure.dungeons) {
         for (const level of dungeon.levels) {
-          const area = level.areas.find((a) =>
-            a.encounter?.monsters.some((m) => m.template_id === pattern.template_id),
+          // Local change 11: a template keyed in several areas is fought where it hasn't been yet.
+          const area = level.areas.find(
+            (a) => a.encounter?.monsters.some((m) => m.template_id === pattern.template_id) && !session.fought.has(`${dungeon.id}:${level.number}:${a.id}`),
           );
           if (!area) continue;
           const outcome = await enterArea(session, dungeon.id, level, area);
@@ -725,10 +825,14 @@ async function satisfy(session, pattern, conditions = []) {
             throw new Error(`entering ${area.id} started no encounter`);
           }
           await fight(session);
+          session.fought.add(`${dungeon.id}:${level.number}:${area.id}`);
           return outcome;
         }
       }
-      session.notes.push(`no keyed area holds a ${pattern.template_id}, so the checker spawned one to fight`);
+      if (adventure.dungeons.some((d) => d.levels.some((l) => l.areas.some((a) => a.encounter?.monsters.some((m) => m.template_id === pattern.template_id))))) {
+        throw new Error(`every keyed area that holds a ${pattern.template_id} has been fought in this game`);
+      }
+      session.actedAsReferee(`no keyed area holds a ${pattern.template_id}, so the checker spawned one to fight`);
       // Local change 7: monsters can't be spawned in town, so go to the monster's site first.
       if (session.mode === 'town') {
         await session.must({ command_type: 'enter_dungeon', dungeon_id: homeDungeon(adventure, pattern.template_id).id });
@@ -743,6 +847,7 @@ async function satisfy(session, pattern, conditions = []) {
       return fight(session);
     }
     case 'flag_set':
+      if ((pattern.value === null || pattern.value === undefined) && countsMoved.has(pattern.key)) return undefined;
       return satisfyFlag(session, pattern.key, pattern.value);
     default:
       throw new Error(`the checker can't make a ${pattern.pattern_type} event happen`);
@@ -827,6 +932,7 @@ async function playTriggers(adventure, open, wanted) {
       const did = trigger.consequences.map((c) => c.command_type).join(', ') || 'no consequence, text only';
       report.pass(`${trigger.id}: fires (${did}) in ${elapsed(one)}`);
       for (const note of session.notes) report.note(`${trigger.id}: ${note}`);
+      if (refereeActsFail(trigger.id, session)) report.fail(`${trigger.id}: nobody referees this adventure, and the checker had to act as the referee ${session.refereeActs.length} time${session.refereeActs.length === 1 ? '' : 's'} (the notes above)`);
     } catch (error) {
       report.fail(`${trigger.id}: ${error.message}`);
     }
@@ -839,9 +945,10 @@ async function playQuest(session, quest) {
   await satisfy(session, { pattern_type: 'dungeon_entered', dungeon_id: session.adventure.dungeons[0].id });
   if (quest.activation) {
     await satisfy(session, quest.activation.pattern, quest.activation.conditions);
-  } else {
-    // Local change 9: a quest with no activation is the referee's to start.
-    session.notes.push('the quest has no activation, so the checker started it as the referee');
+  } else if ((await state())?.status !== 'active') {
+    // Local change 9: a quest with no activation is the referee's to start. From osrlib 2.18.0 the
+    // session starts such a quest active, and then nobody needs to (local change 11).
+    session.actedAsReferee('the quest has no activation, so the checker started it as the referee');
     await session.must({ command_type: 'activate_quest', quest_id: quest.id });
   }
   if ((await state()).status !== 'active') throw new Error(`the quest did not activate`);
@@ -945,6 +1052,7 @@ async function checkFile(path, meta) {
       const session = await open();
       const done = await withLimit(session, () => playQuest(session, quest));
       for (const note of session.notes) report.note(`${quest.id}: ${note}`);
+      if (refereeActsFail(quest.id, session)) report.fail(`${quest.id}: nobody referees this adventure, and the checker had to act as the referee ${session.refereeActs.length} time${session.refereeActs.length === 1 ? '' : 's'} (the notes above)`);
       // Local change 10: a quest that completes on any one objective says which one completed it.
       const how = done.length === quest.objectives.length ? `all ${done.length} objectives complete` : `complete after ${done.length} of ${quest.objectives.length} objectives (${done.join(', ')})`;
       report.pass(`${quest.id}: ${how}${quest.concludes_adventure ? ', and the adventure ends in victory' : ''}`);

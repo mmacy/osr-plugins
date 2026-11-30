@@ -59,7 +59,7 @@ The module supplies a place, its inhabitants, and their tensions. The story is t
 
 ### 5. Encounters aren't balanced, and fighting is one option
 
-Creatures aren't matched to the party's level. Players survive by avoiding, talking, choosing their ground, and running.
+A single encounter isn't matched to the party. The SRD suits a dungeon's danger as a whole to the level of the characters when the place is designed (`Designing_a_Dungeon.md`, "Danger and Reward", and the number appearing in `Game_Statistics_(Monsters).md`), and that is done once. It promises no fight. Players survive by avoiding, talking, choosing their ground, and running.
 
 - **When you play:** follow conventions P8 to P10. Fight when the creatures attack or stand between the party and what it came for. Otherwise prefer the way that costs no hit points. A creature that bars the way and does nothing is one to edge past before it is one to fight (P8, step 3).
 - **When you judge:** the measures are the encounters row (fought, talked, evaded, waited out), `engage` decisions, and one-action fights. It is a finding when a fight opens with no round in which to choose, when no command leads away from it, or when a creature the party can't hurt gives no sign of that before the fight. An encounter no first-level party can win is the genre when the screen warned and a way out was open. One spell ending a fight against weak creatures is also the genre. It is counted under one-action fights, beside the party's spells.

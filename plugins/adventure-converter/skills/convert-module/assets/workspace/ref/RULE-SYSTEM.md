@@ -24,7 +24,8 @@ Every restated number has a row in `notes/<part>.md` with the module's figure, t
 | | Levels | Size | Notes |
 | --- | --- | --- | --- |
 | The module assumes | `<1 to 3>` | `<4 to 6>` | `<classes it expects, a funnel, pregenerated characters>` |
-| The conversion targets | `<1 to 3>` | `<5 to 7>` | `<why it differs, and what the party loses>` |
+| The conversion targets | `<1 to 3>` | `<5 to 7>` | `<the B/X party of the same standing as the module's: why it differs, and what the party loses>` |
+| The owner will play at | `<the same, or the owner's own range>` | `<size>` | `<if it differs from the target: the danger was scaled once by the SRD's rules, each change is a row below marked "Scaled for the owner's levels", and the owner saw the table>` |
 
 - **The adventure's `party` field:** `<min_level, max_level, min_size, max_size>`
 - **What the owner was told, and what they decided:** `<date and answer>`

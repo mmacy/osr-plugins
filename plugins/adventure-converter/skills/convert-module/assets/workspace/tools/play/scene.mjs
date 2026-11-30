@@ -4,6 +4,7 @@
 // `features_here`, when it belongs to the party's area, or when it stands on the party's cell. "Marked on your map
 // nearby" lists the other features the view contains, within a few steps along known open edges and open doors. The
 // view doesn't say which known cells are lit now, so nothing is ever labelled as seen now.
+import { conditionList } from './feed.mjs';
 import {
   areaAtCell, currentLevel, DIRECTIONS, drawPlayerMap, edgeState, formatClock, formatClockAfterTurns, nearbyCells,
   offsetWords, passageSides,
@@ -135,7 +136,7 @@ export function partyLine(m) {
   const spells = (m.memorized_spells ?? []).map((s) => s.spell_id ?? s);
   return (
     `  ${m.id} ${m.name}, ${m.class_name} ${m.level}: ${m.current_hp}/${m.max_hp} hp, AC ${m.armour_class}` +
-    ((m.conditions ?? []).length ? `, ${m.conditions.join(', ')}` : '') +
+    ((m.conditions ?? []).length ? `, ${conditionList(m.conditions)}` : '') +
     (spells.length ? `, spells: ${spells.join(', ')}` : '')
   );
 }
@@ -167,6 +168,36 @@ export function castersWithNothingMemorized(view) {
   );
 }
 
+/**
+ * What `prepare` memorizes for one caster: a spell for every slot the server says the caster has. The spells come from
+ * `listed` (the party file's `spells`, in order) that the server offers at the slot's spell level, repeated when there
+ * are fewer than slots. A level with no listed spell is filled with the first spell the server offers at that level, so
+ * a cleric needs no list. Returns `{ ids, from, skipped }`: `from` says where the spells came from and `skipped` names
+ * spell levels with a slot and no spell offered.
+ */
+export function planSpells(member, listed, spellLevels = {}) {
+  const slots = member.spell_slots ?? [];
+  const offered = (member.preparable_spells ?? []).length ? member.preparable_spells : member.spell_book ?? [];
+  const levelOf = (id) => spellLevels?.[id] ?? 1;
+  const ids = [];
+  const sources = new Set();
+  const skipped = [];
+  slots.forEach((count, index) => {
+    if (!(count > 0)) return;
+    const level = index + 1;
+    const here = offered.filter((id) => levelOf(id) === level);
+    const pool = listed.filter((id) => here.includes(id));
+    if (!pool.length && !here.length) {
+      skipped.push(level);
+      return;
+    }
+    const chosen = pool.length ? pool : [here[0]];
+    sources.add(pool.length ? 'the party file' : 'the first spell the server offers');
+    for (let i = 0; i < count; i += 1) ids.push(chosen[i % chosen.length]);
+  });
+  return { ids, from: [...sources].join(' and ') || 'nothing', skipped };
+}
+
 /** Lines that say which casters have nothing memorized and the two commands that fix it. */
 export function prepareHint(view) {
   const casters = castersWithNothingMemorized(view);
@@ -174,16 +205,50 @@ export function prepareHint(view) {
   const after = formatClockAfterTurns(view.clock_rounds ?? 0, 48);
   const lines = [`${casters.map((m) => m.name).join(' and ')} ${casters.length === 1 ? 'has' : 'have'} nothing memorized, so no spell can be cast yet. Run \`prepare\`: it rests a night (48 turns, so the clock then reads about ${after}) and prepares each caster's spells from the party file.`];
   for (const m of casters) {
-    const pick = (m.spell_book ?? [])[0] ?? '<spell_id>';
-    lines.push(`  By hand for ${m.name}: do '{"command_type":"rest","kind":"night"}' once, then do '{"command_type":"prepare_spells","character_id":"${m.id}","selections":[{"spell_id":"${pick}"}]}'.`);
+    // One selection for every slot, as `prepare` would fill them.
+    const { ids } = planSpells(m, [], view.spell_levels);
+    const picks = (ids.length ? ids : ['<spell_id>']).map((id) => `{"spell_id":"${id}"}`).join(',');
+    lines.push(`  By hand for ${m.name}: do '{"command_type":"rest","kind":"night"}' once, then do '{"command_type":"prepare_spells","character_id":"${m.id}","selections":[${picks}]}'.`);
   }
   return lines;
+}
+
+/**
+ * The effects now on the party, in words and one clause for each character: "Effects: Brenna: trap diseased; Tam: trap
+ * diseased, rage (3 rounds left)." An effect a character has several times is shown once with its count. Light effects
+ * are in the light line.
+ */
+export function effectsLine(view) {
+  const names = new Map((view.party ?? []).map((m) => [m.id, m.name]));
+  const byWho = new Map();
+  for (const e of (view.effects ?? []).filter((x) => x.kind !== 'light')) {
+    const who = e.character_id ?? e.target_id ?? String(e.target_ref ?? 'the party');
+    const label = `${String(e.kind).replace(/[_-]+/g, ' ')}${e.remaining_rounds != null ? ` (${e.remaining_rounds} round${e.remaining_rounds === 1 ? '' : 's'} left)` : ''}`;
+    const list = byWho.get(who) ?? new Map();
+    list.set(label, (list.get(label) ?? 0) + 1);
+    byWho.set(who, list);
+  }
+  if (!byWho.size) return '';
+  const clauses = [...byWho].map(([who, list]) => `${names.get(who) ?? who}: ${[...list].map(([label, n]) => (n > 1 ? `${label} x${n}` : label)).join(', ')}`);
+  return `Effects: ${clauses.join('; ')}.`;
 }
 
 /** True when the party stands in a dungeon with no light burning. */
 export function inTheDark(view) {
   const s = view.supplies;
   return view.location?.kind === 'dungeon' && s && !s.light_permanent && (s.light_burning_rounds ?? 0) <= 0;
+}
+
+/**
+ * How far a group is. A battle measures a group's `distance_feet` from the party line, and each member stands at their own
+ * advance from it, so once a member has closed in the group is nearer to that member than the line is. In a battle the line
+ * says the distance of the nearest member (the lines below it give each declarer's own), and the line's distance beside it.
+ */
+function groupDistance(g, inBattle) {
+  const own = Object.values(g.member_distance_feet ?? {});
+  if (!inBattle || !own.length) return `${g.distance_feet} feet away`;
+  const nearest = Math.min(...own);
+  return nearest === g.distance_feet ? `${nearest} feet away` : `${nearest} feet from the nearest party member (${g.distance_feet} from the party line)`;
 }
 
 /** Encounter lines with each group's id and its members' ids, and where each declarer stands. */
@@ -211,7 +276,7 @@ export function encounterLines(view) {
     ].filter(Boolean);
     const front = (g.front_rank ?? []).map((id) => nameOf.get(id) ?? id);
     lines.push(
-      `  ${g.id}: ${g.count} ${g.count === 1 ? g.label : g.label_plural ?? g.label + 's'}, ${g.distance_feet} feet away` +
+      `  ${g.id}: ${g.count} ${g.count === 1 ? g.label : g.label_plural ?? g.label + 's'}, ${groupDistance(g, e.in_battle)}` +
         (flags.length ? `, ${flags.join(', ')}` : '') +
         `. Members: ${alive.join(', ') || 'none alive'}.` +
         (e.in_battle ? ` In melee reach now: ${front.join(', ') || 'nobody'}.` : ''),
@@ -277,7 +342,7 @@ export function buildScene(view, { adventure, mapFeatures = false, map = false, 
     light: lightLine(view),
     dark: Boolean(inTheDark(view)),
     lightLow: Boolean(view.supplies && !view.supplies.light_permanent && view.supplies.light_burning_rounds > 0 && view.supplies.light_burning_rounds < 120),
-    effects: (view.effects ?? []).filter((e) => e.kind !== 'light').length ? `Effects: ${JSON.stringify(view.effects.filter((e) => e.kind !== 'light')).slice(0, 400)}` : '',
+    effects: effectsLine(view),
     quests: [],
     journalCount: (view.journal ?? []).length,
     journalTail: (view.journal ?? []).slice(-2).map((e) => e.text),
@@ -286,6 +351,10 @@ export function buildScene(view, { adventure, mapFeatures = false, map = false, 
   };
   for (const quest of view.quests ?? []) {
     scene.quests.push(`Quest: ${quest.name}${quest.status ? ` (${quest.status})` : ''}`);
+    // Local change (bxvtt 0.9.0, osrlib 2.18.0): the quest's own text, as bxvtt 0.9.0's quest log shows it ("From
+    // <speaker>" and the narrative). A quest active from the start has no activation event, so
+    // without this line the players never read its offer here.
+    if (quest.narrative) scene.quests.push(`    ${quest.speaker ? `From ${quest.speaker}: ` : ''}${quest.narrative}`);
     for (const o of quest.objectives ?? []) {
       const done = o.state === 'completed' || o.state === 'complete';
       scene.quests.push(`    [${done ? 'x' : ' '}] ${o.name}${o.state && !done && o.state !== 'active' && o.state !== 'incomplete' ? ` (${o.state})` : ''}`);
@@ -332,15 +401,22 @@ export function buildScene(view, { adventure, mapFeatures = false, map = false, 
     scene.extraLines.push(`  There ${t.kind.startsWith('stairs') ? 'are' : 'is a'} ${t.kind.replace('_', ' ')} here (use_stairs).`);
   }
   if (view.can_travel_to_town) scene.extraLines.push('  This is the way out: travel_to_town works here.');
-  if (map) {
-    const key = `${dungeonId}:${levelNumber}`;
-    const order = memory?.areas?.[key];
-    scene.mapText = drawPlayerMap(level, position, {
-      numbering: order ? new Map(order.map((id, i) => [id, i + 1])) : null,
-      walked: memory ? new Set(memory.walked?.[key] ?? []) : null,
-    });
-  }
+  if (map) scene.mapText = mapText(view, level, memory);
   return scene;
+}
+
+/**
+ * The party's map as `look` and `map` both draw it: area numbers in the order the party first saw each area, and `..`
+ * only on cells the party has walked. `memory` is the slot's map memory; without it the list's own order is used.
+ */
+export function mapText(view, level, memory) {
+  const { dungeon_id: dungeonId, level_number: levelNumber, position } = view.location;
+  const key = `${dungeonId}:${levelNumber}`;
+  const order = memory?.areas?.[key];
+  return drawPlayerMap(level, position, {
+    numbering: order ? new Map(order.map((id, i) => [id, i + 1])) : null,
+    walked: memory ? new Set(memory.walked?.[key] ?? []) : null,
+  });
 }
 
 /**
@@ -407,13 +483,21 @@ export function hpChanges(before, after) {
   const changes = [];
   for (const m of after?.party ?? []) {
     const b = was.get(m.id);
-    if (!b) continue;
-    if (b.current_hp !== m.current_hp) {
-      const d = m.current_hp - b.current_hp;
-      changes.push(`${m.name} ${b.current_hp} to ${m.current_hp} hit points (${d > 0 ? '+' : ''}${d}) of ${m.max_hp}`);
-    } else if (JSON.stringify(b.conditions) !== JSON.stringify(m.conditions)) {
-      changes.push(`${m.name} is now ${(m.conditions ?? []).join(', ') || 'well'}`);
-    }
+    if (!b || b.current_hp === m.current_hp) continue;
+    const d = m.current_hp - b.current_hp;
+    changes.push(`${m.name} ${b.current_hp} to ${m.current_hp} hit points (${d > 0 ? '+' : ''}${d}) of ${m.max_hp}`);
+  }
+  return changes;
+}
+
+/** The conditions that changed between two player views, one phrase for each member: "Brenna is now diseased x2". */
+export function conditionChanges(before, after) {
+  const was = new Map((before?.party ?? []).map((m) => [m.id, m]));
+  const changes = [];
+  for (const m of after?.party ?? []) {
+    const b = was.get(m.id);
+    if (!b || JSON.stringify(b.conditions ?? []) === JSON.stringify(m.conditions ?? [])) continue;
+    changes.push(`${m.name} is now ${conditionList(m.conditions) || 'well'}`);
   }
   return changes;
 }

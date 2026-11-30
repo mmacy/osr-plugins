@@ -23,6 +23,7 @@ Contents:
 - [Quests from scenario text, and fees](#quests-from-scenario-text-and-fees)
 - [Additions and how to list them](#additions-and-how-to-list-them)
 - [Before you report](#before-you-report)
+- [Patterns from osrlib 2.18.0](#patterns-from-osrlib-2180)
 
 The examples are parts of one invented site, the Old Mill. That site was built with `node tools/build.mjs`, passed the lint with no finding, and passed `tools/check.mjs`, at osrlib 2.13.0, bxapi 0.4.0, and bxvtt 0.7.0 on 2026-11-28. Every example imports its helpers from `../shared.mjs` and assumes these two lines at the top of the site file:
 
@@ -32,6 +33,8 @@ const P = 'old_mill'; // the prefix for everything global: monsters, items, trig
 ```
 
 Each helper is defined in `src/<slug>/shared.mjs` under a comment that says how to call it, and `tools/README.md` lists them all. `src/<slug>/sites/example.mjs` is a second working site. Where a helper covers a pattern, the example uses it. An example shows a trigger written out only where the helper can't express the case.
+
+**Read this first at osrlib 2.18.0.** The patterns below were written at 2.13.0, and several work round limits that 2.18.0 lifted. A keyed group no longer opens again on a step inside its area, so it doesn't need a one-cell area. A one-cell area no longer narrows a fight to two. A creature that may be absent is a keyed encounter with `requires`. A hidden thing is a cache with `hidden: true`. A count is `countFlag`. A trap can state its chance, reset, and be found from the next cell. A keyed group can have `party_aware`, `stance_fixed`, `distance_feet`, and `carried_treasure: false`, and a spawn can have a stance. Where a pattern below and [Patterns from osrlib 2.18.0](#patterns-from-osrlib-2180) differ, the later section wins. The older patterns still build and still play.
 
 The reasons given here are short. The behaviour behind each one, the issue that covers it, and the probe that tests whether it still holds are in [engine-behaviour.md](engine-behaviour.md). Run `node tools/probe.mjs` before you trust a pattern on a later version. Who reads each text field is in [who-reads-what.md](who-reads-what.md). Drawing the level is in [maps.md](maps.md). If the module is not written for B/X, read [rule-systems.md](rule-systems.md) before you copy any number from it. This file states no rule of the game. When a rule matters to a decision, read it in the rules text that [the adventure-format skill](../SKILL.md) points to under "The rules themselves".
 
@@ -65,7 +68,7 @@ Then ask of every row in the last three carriers: can it move up one row? Most o
 | --- | --- | --- |
 | Area `name` | The place first, then the module's key in brackets. An area with no key has a plain place name. | `Wheel room (4)`, `Mill yard` |
 | Area `id` | Neutral words for the place. It reaches the players' side as data. | `wheel_room`, not `wraith_lair` |
-| The `id` of a one-cell area with a trap | What springs. bxvtt prints a sprung trap's area id as words, and only after it has sprung. | `scalding_steam` |
+| The `id` of a one-cell area with a trap | Safe to read aloud. bxvtt 0.7.0 printed a sprung trap's area id as words; 0.9.0 prints the area's name. | `scalding_steam` |
 | Feature `id` | The visible thing, never what it hides. | `hearthstone`, not `hidden_coins` |
 | Monster `id` | `<site>_<neutral word>`. | `old_mill_miller` |
 | Monster `name` | What the referee searches for. Make it differ from the built-in monster's name. | `Wraith of the mill` |
@@ -195,10 +198,9 @@ The second row was tested at osrlib 2.13.0. A keyed encounter with `stance: null
 
 What a keyed encounter can't do:
 
-- It can't be absent. The group appears whenever the party steps into the area.
-- It can't be removed in advance. Only an open encounter can be ended and its area resolved.
-- It can't be conditional on a flag, an item, or the hour.
-- It opens again on every step the party takes inside its area, until every member is slain or routed or the referee resolves the area. So a keyed encounter whose stance is anything but `attacks` goes in a one-cell area. In a larger area the lint rule `reopening-encounter` fails the build. The party then fights two abreast there ([engine-behaviour.md](engine-behaviour.md)). For a fight the module sets in the open, key the creature `attacks` in the plain room, or bring it in with a trigger on entering the room and accept a rolled reaction.
+- At 2.13.0 it couldn't be absent, removed in advance, or conditional. From 2.18.0 `requires` makes it present only while a condition holds, and `resolve_area` removes it in advance.
+- It blocks the way while its encounter is open, whatever its stance: the party can't walk past it (2.18.0).
+- At 2.13.0 it opened again on every step inside its area, so a keyed encounter whose stance was anything but `attacks` went in a one-cell area. At 2.18.0 it opens again only when the party walks in from outside, and the lint rule `reopening-encounter` is off. A one-cell area no longer narrows the fight ([engine-behaviour.md](engine-behaviour.md)).
 
 What a group brought in by a trigger can't do:
 
@@ -256,7 +258,7 @@ An area has no field for referee text, so the gate carries its notes on a featur
 | It talks, trades, ignores the party, or helps | `indifferent` or `friendly`, in a one-cell area | No fight unless the party starts one. |
 | The module doesn't say | No stance, in a one-cell area | Whatever the reaction roll gives. |
 
-Every row but the first puts the fight on a one-cell area, where two characters can fight side by side ([engine-behaviour.md](engine-behaviour.md)). A creature that a first-level party can only beat with its numbers is harder there than the module made it.
+At 2.13.0 every row but the first put the fight on a one-cell area, where two could fight side by side. At 2.18.0 neither the one-cell area nor its narrowing is needed: key the group in its room. Add `party_aware: true` for a creature the party sees first or is warned of, and `stance_fixed: true` for one a parley must not change.
 
 Then:
 
@@ -878,7 +880,7 @@ A clue is a plain physical detail that lets a player reason before acting. It is
 1. Search your referee text for "by hand", "apply", "yourself", "roll", and "resolve". For each instruction, ask whether one of the referee's controls can carry it out. The referee can give and take items and coins, award experience, set a flag, spawn monsters, change a door, place the party, advance time, end an encounter, and add or remove a member. The referee can't wound, heal, poison, or charm a character, set a monster's hit points or stance, or change a roll. [engine-behaviour.md](engine-behaviour.md) has the full list.
 2. If a control can do it, name the control by its label, and add the instruction to the `instructions` export with the command it needs.
 3. If none can, look for a mechanism:
-   - A room trap deals damage, kills with or without a save, applies a condition for a duration, drops the victim down a pit, or moves the party. Put it on a one-cell area at the spot, give the area an id that names what springs, and give the players a feature that warns of it. A search finds a trap only from the trap's own cell. For a trap that springs on entry, the step onto that cell has already rolled, so the warning lets the party go round or choose who steps first, and doesn't let it make the trap safe from outside. A trap that springs on a door can be searched for from its cell before the door is opened. [engine-behaviour.md](engine-behaviour.md) has the entries.
+   - A room trap deals damage, kills with or without a save, applies a condition for a duration, drops the victim down a pit, or moves the party. Put it on a one-cell area at the spot, give the area an id that names what springs, and give the players a feature that warns of it. At 2.13.0 a search found a trap only from the trap's own cell. At 2.18.0 a passed search from the next cell finds it and a found trap never springs, so a warning lets a careful party make the trap safe from outside. The trap's `chance_in_six` and `resets` can state the module's odds. A trap that springs on a door can be searched for from its cell before the door is opened. [engine-behaviour.md](engine-behaviour.md) has the entries.
    - A trap that springs on entry rolls on every step onto its cell until it springs, the way back included. Never make a trapped cell the only way to something the party should reach, and never open a hidden space off it.
    - A second copy of a monster, swapped in by a flag, gives a creature a different attack.
    - A spawn stands for "arrives". A gate stands for "can't pass until".
@@ -1067,3 +1069,74 @@ In the same account, every statement of the module gets one row that starts with
 4. Play the site as a player in a new slot: `node tools/play.mjs <slot> new --party playtest/parties/standard-level-1.json <seed> --adventure .build/<name>.json`. Read every feed line. Use the `ref` verbs only where a prompt tells you to, and count how often.
 5. Run the checker under the lock: `tools/heavy.sh node tools/check.mjs .build/<name>.json --no-maps`. Change nothing between the build and the check, and match the hash the two print.
 6. Run `node tools/flags.mjs` and act on what it prints: a value the adventure uses that no file exports, or a value a file exports that nothing uses.
+
+## Patterns from osrlib 2.18.0
+
+These were built and played in a conversion run at osrlib 2.18.0, bxapi 0.10.0, and bxvtt 0.9.0 on 2026-11-29. The examples are invented. Each uses helpers from `shared.mjs`.
+
+### A creature that might be absent
+
+**Pattern.** Key it in its room with `requires`. The game reads the condition each time the party walks in, and the group is there only while it holds.
+
+```js
+const HUNT = flag(`${P}.wolves`, {
+  home: { setBy: 'game', meaning: 'The wolves are in the yard.', when: 'the party first arrives' },
+  out: { setBy: 'game', meaning: 'The wolves are out hunting.', when: 'the party rings the bell' },
+});
+level.area('Y', { id: 'yard', name: 'Mill yard (2)', encounter: monsters([[WOLF, 3]], { stance: 'hostile', requires: HUNT.is('home'), party_aware: true }) });
+```
+
+To remove a creature for good on an event, put `resolveArea(D, 1, 'yard')` on that event's trigger. `creatureByTrigger()` is still right for a creature that arrives during a visit.
+
+### A hidden thing
+
+**Pattern.** A cache with `hidden: true` and a `cell` where a search should find it. A passed search for secret doors on that cell reveals it, and `setHiddenState(D, 1, id)` on a trigger reveals it on an event, such as the miller's ghost pointing at the hearth.
+
+```js
+level.feature({ id: 'hearth_stone', kind: 'treasure_cache', cell: [4, 2], hidden: true, guarded: false, coins: hold(`${P}.hearth`, { gp: 40 }),
+  description: 'A loose hearthstone lifts to show a hollow and a purse.' });
+trigger(`${P}_ghost_points`, monsterDefeated(GHOST), { consequences: [setHiddenState(D, 1, 'hearth_stone')], journal: 'The last wisp of the ghost sinks into the hearth.' });
+```
+
+Write the description as what the party sees once it has found the cache. Give the clue in the room's own text. `hiddenSpace()` is for a hidden space, not a hidden thing.
+
+### A count
+
+**Pattern.** `countFlag` holds a whole number. One trigger per counted thing does the increment, a trigger on `whenReaches(n)` carries each "k of N" line, and the objective tests `atLeast(N)`.
+
+```js
+const CANDLES = countFlag(`${P}.candles`, 4, { meaning: (n) => `${n} of the mill's four candles are lit.`, when: 'a candle is lit' });
+const lit = (id, area) => trigger(`${P}_${id}_lit`, areaEntered(D, 1, area), { consequences: [CANDLES.increment()] });
+const lines = [2, 3].map((n) => trigger(`${P}_candles_${n}`, CANDLES.whenReaches(n), { journal: `${n} candles burn. Any not yet lit still stand cold.` }));
+objective('candles', 'Light the four candles', clause(CANDLES.whenSet(), [CANDLES.atLeast(4)]));
+```
+
+A journal line on a count must be true in every order: "any not yet lit" is true when none are left. Tell the players where every counted thing is, in the scenery of each room's first description, and state the count at the start.
+
+### A thing the party must destroy
+
+**Pattern.** A keyed creature in a one-cell area: a monster copy with no attacks (`attacks: []`), speed 0, and morale 12, not undead so it can't be turned; the encounter `indifferent`, `stance_fixed`, and `party_aware`. The party starts the fight with `engage_battle`. A keyed creature blocks the way, so put it where the party doesn't need to walk past. Use separate copies with the same numbers wherever a trigger must tell groups apart.
+
+### A hazard that grows with the time spent in it
+
+**Pattern.** A room trap over the area with `trigger: 'enter'`, `affects: 'party'`, `resets: true`, a condition with a save, and `chance_in_six` 1 or 2. It rolls on every step in. Its counterplay is a passed search, from inside or from the next cell, and `setTrapState(D, 1, { area }, 'disarmed')` on the trigger of an event elsewhere. The game's line names no cause, so the area's text must show it: something that bursts where feet pass. At 1 in 6, seven steps spring it about 72% of the time.
+
+### Text that stays true after the state changes
+
+**Pattern.** A description states a trace, not a state: footprints, scorch, carved names, a smell, not "is alive", "blocks the way", or "the air is foul". The change goes in a once-only journal line at the moment it happens, conditioned with `not(FLAG.is(...))` where the order of play matters, and paired lines cover each order ("burnt before the boss died", "withered after"). Read every area and feature description in the state after the last trigger before you report.
+
+### Building for no referee
+
+When `workspace.json` has `"referee": "none"`, replace each kind of referee prompt with something the game does:
+
+| The module leaves to the referee | Build |
+| --- | --- |
+| When a hidden thing is found | A hidden cache, revealed by a search on its cell or by `setHiddenState` on the event that uncovers it |
+| A creature that leaves or is gone | `resolveArea` on the leaving event's trigger |
+| A hazard that stops | `setTrapState` disarmed on the stopping event's trigger |
+| A creature that might be absent | A keyed encounter with `requires` |
+| What the players learn | A journal line on the defeat or the arrival that shows it |
+| A count | `countFlag` with `increment()` and `atLeast(n)` |
+| The quest's start | A `start` scenario: active from the first command, with the offer restated in a once-only journal line on first arrival |
+
+Every flag value is `setBy: 'game'`, `instructions` is empty, and there is no prompt. The lint rules `no-referee` and `no-referee-text` and the checker hold the adventure to it.

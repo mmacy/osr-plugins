@@ -1,11 +1,12 @@
-// A monster closes at the rate of its movement mode with no descriptor, which is its ground rate.
+// A flying monster closes at its fastest rate, its flying rate. Stated at osrlib 2.18.0. At 2.13.0 it
+// closed at its ground rate (osrlib-python#474).
 import { encounter, holdRound, level } from './_harness.mjs';
 
 export default {
   name: 'flier-ground-rate',
   section: 'Encounters',
   issue: 'osrlib-python#474',
-  claim: 'A flying monster closes on the party at its ground rate. A stirge covers 10 feet a round, not 60.',
+  claim: 'A flying monster closes on the party at its flying rate, not its ground rate. A stirge covers up to 60 feet a round, not 10.',
   async run(bench) {
     const stirge = await bench.server.must('GET', '/v1/rules/monsters/stirge');
     const ground = stirge.movement.find((mode) => mode.descriptor === null).encounter_rate_feet;
@@ -32,10 +33,11 @@ export default {
       const opened = await game.move('east');
       const start = opened.view.encounter.groups[0].distance_feet;
       if (start < ground + 15) continue;
+      // A monster stops when it reaches the party, so a closing of more than the ground rate is the flying rate at work.
       const round = await holdRound(game);
       const end = round.view.encounter.groups[0].distance_feet;
       return {
-        holds: start - end === ground,
+        holds: start - end > ground && start - end <= fastest,
         saw: `a stirge ${start} feet away was ${end} feet away a round later (ground rate ${ground}, flying rate ${fastest})`,
       };
     }

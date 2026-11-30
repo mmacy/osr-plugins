@@ -5,7 +5,7 @@ export default {
   name: 'carried-treasure',
   section: 'Treasure',
   issue: 'osrlib-python#488',
-  claim: 'The engine rolls carried treasure (types P to V) for keyed monsters even when the encounter sets hoard to false.',
+  claim: 'The engine rolls carried treasure (types P to V) for keyed monsters even when the encounter sets hoard to false. (From osrlib 2.18.0 carried_treasure: false on the encounter stops it.)',
   async run(bench) {
     const kobold = await bench.server.must('GET', '/v1/rules/monsters/kobold');
     if (!kobold.treasure.letters.includes('P')) throw new Error('the kobold no longer carries treasure type P');

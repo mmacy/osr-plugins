@@ -1,10 +1,10 @@
 // What every verb shares: the context, sending a command, writing the log, and printing a command's result.
-import { areaAtCell, currentLevel } from './geometry.mjs';
+import { areaAtCell, currentLevel, edgeKey, edgeState } from './geometry.mjs';
 import { describeProblem } from './api.mjs';
-import { buildScene, hpChanges, renderScene } from './scene.mjs';
-import { commandClass, commandKind, purseCp, QUIET_EVENTS } from './stats.mjs';
+import { buildScene, conditionChanges, hpChanges, renderScene } from './scene.mjs';
+import { coinCp, commandClass, commandKind, purseCp, QUIET_EVENTS } from './stats.mjs';
 
-export const TOOL_VERSION = '1.0.0';
+export const TOOL_VERSION = '1.1.0';
 
 /** An error whose message is for the person at the terminal. */
 export class UserError extends Error {}
@@ -12,8 +12,33 @@ export class UserError extends Error {}
 // Referee-only events that are bookkeeping or dice, which don't earn a cue to take the referee's hat.
 const REFEREE_NOISE = new Set([
   'effect_attached', 'effect_released', 'effect_expired', 'effect_ticked', 'dice_rolled', 'detection_rolled', 'initiative_rolled',
-  'surprise_rolled', 'wandering_check', 'reaction_rolled', 'morale_checked', 'saving_throw_rolled', 'hit_points_reported',
+  'surprise_rolled', 'wandering_check', 'reaction_rolled', 'morale_checked', 'saving_throw_rolled', 'hit_points_reported', 'targets_selected',
 ]);
+
+const IMPERATIVE = /^(?:(?:and|then|or|so)\s+)?(?:(?:set|start|end|stop|tell|describe|ask|roll|decide|send|give|place|spawn|mark|read|let|use|choose|keep|say|call|offer|ring|make|bring|open|close|check|add|remove|move|run|play|narrate|rule|treat|apply|count|note|record|wait|show|hand|pick|begin|allow|put|take|cue|remind|warn|ensure|wake|answer|improvise|invent|award|reveal|trigger|fire)|you|the referee)\b/i;
+
+/**
+ * Whether a trigger's text for the referee asks the referee to do something. Adventure text opens with the condition ("When
+ * the party enters ...,") and then says what follows (see adventure-format, who-reads-what). "the game sets ..." and "the
+ * players read ..." report what has happened, and "set the flag ...", "start the fight ...", "describe ..." ask. A clause
+ * that starts with an instruction verb, with "you", or with "the referee" asks; so does a clause after a comma, so the
+ * condition clause doesn't hide one. Text with no such clause, such as a note on why the line is there, asks nothing.
+ */
+export function triggerAsksReferee(text) {
+  return String(text ?? '')
+    .split(/(?<=[.!?])\s+/)
+    .some((sentence) => sentence.split(/,\s+/).some((clause) => IMPERATIVE.test(clause.trim())));
+}
+
+/**
+ * True when a referee-only event asks the referee to do something. Only text an author wrote can: a trigger's firing text,
+ * which `triggerAsksReferee` reads. Every other referee-only line is the game reporting its own work (dice, targets
+ * chosen, hit points, effects, flags, trap and door states, spawns), whatever its type, so a type the tool doesn't know
+ * asks nothing either.
+ */
+export function asksReferee(event) {
+  return event.event_type === 'trigger_fired' && triggerAsksReferee(event.narrative);
+}
 
 const LEDGER_EVENT_TYPES = new Set(['adventure_xp_award', 'xp_awarded', 'quest_completed', 'location_entered', 'treasure_sold', 'character_leveled_up']);
 
@@ -57,7 +82,8 @@ export function eventFacts(outcome, before, names) {
     encounterOutcomes: events.filter((e) => e.event_type === 'encounter_ended').map((e) => e.outcome),
     substantive: playerEvents.some((e) => !QUIET_EVENTS.has(e.event_type) && e.event_type !== 'location_entered'),
     deaths,
-    ledgerEvents: events.filter((e) => LEDGER_EVENT_TYPES.has(e.event_type)),
+    // Coins the game itself grants (a quest's reward, a trigger's grant) are kept with the ledger's events; a purchase or a share of treasure is not.
+    ledgerEvents: events.filter((e) => LEDGER_EVENT_TYPES.has(e.event_type) || (e.event_type === 'item_acquired' && e.origin === 'grant' && (e.coins_gp_value > 0 || coinCp(e.coins) > 0))),
     hp: Object.fromEntries((after.party ?? []).map((m) => [m.id, m.current_hp])),
     hpBefore: Object.fromEntries((before.party ?? []).map((m) => [m.id, m.current_hp])),
     purseDeltaCp: purseCp(after) - purseCp(before),
@@ -112,6 +138,47 @@ export function createRuntime(ctx, store, meta) {
       if (changed) store.saveMemory(memory);
     },
 
+    /**
+     * The doors the party has opened, forced, or walked through while open, as edge keys for each level ("dungeon:level"). Neither the
+     * view nor the server remembers that: the view's door edge says only whether the door is open now. The slot's map memory keeps
+     * it, from the `door` events of accepted commands. A slot from before this was kept starts from the open_door and force_door
+     * commands in its log (a door that `go` opened or the party walked through before then isn't known).
+     */
+    openedDoors() {
+      const memory = store.memory();
+      if (!memory.doors) {
+        memory.doors = {};
+        for (const e of store.entries()) {
+          if (e.kind === 'referee' || !['open_door', 'force_door'].includes(e.commandType) || !e.position || !e.command?.direction) continue;
+          (memory.doors[`${e.site}:${e.level}`] ??= []).push(edgeKey(e.position[0], e.position[1], e.command.direction));
+        }
+        store.saveMemory(memory);
+      }
+      return memory.doors;
+    },
+
+    /** Remember the doors a command opened, and the open door a step went through. */
+    noteDoors(command, before, outcome) {
+      const l = before?.location;
+      if (!l || l.kind !== 'dungeon') return;
+      const key = `${l.dungeon_id}:${l.level_number}`;
+      const found = [];
+      for (const e of outcome.events ?? []) {
+        if (e.event_type === 'door' && ['exploration.door.opened', 'exploration.door.forced'].includes(e.code) && e.direction) found.push(edgeKey(e.x, e.y, e.direction));
+      }
+      const after = outcome.view?.location;
+      if (command.command_type === 'move_party' && after?.kind === 'dungeon' && JSON.stringify(after.position) !== JSON.stringify(l.position) && edgeState(currentLevel(before), l.position[0], l.position[1], command.direction) === 'door-open') {
+        found.push(edgeKey(l.position[0], l.position[1], command.direction));
+      }
+      if (!found.length) return;
+      const doors = rt.openedDoors();
+      const list = (doors[key] ??= []);
+      for (const k of found) if (!list.includes(k)) list.push(k);
+      const memory = store.memory();
+      memory.doors = doors;
+      store.saveMemory(memory);
+    },
+
     /** The number of the last command in the log. */
     lastNumber: () => store.nextNumber() - 1,
 
@@ -123,7 +190,10 @@ export function createRuntime(ctx, store, meta) {
       const before = await rt.getView();
       renderer.learn(before);
       const outcome = await client.post(`/v1/sessions/${sid}/commands?include=view&visibility=${visibility}`, command);
-      if (outcome.accepted) rt.observe(outcome.view);
+      if (outcome.accepted) {
+        rt.noteDoors(command, before, outcome);
+        rt.observe(outcome.view);
+      }
       if (!outcome.accepted) {
         store.appendRefused({ kind: as, commandType: command.command_type, command, ...findSite(before), ...findArea(before), rejections: outcome.rejections });
       }
@@ -205,9 +275,13 @@ export function createRuntime(ctx, store, meta) {
       }
       if (hidden.length) {
         store.appendRefereeLines(hidden, { clock: outcome.view?.clock_rounds ?? null, command: store.nextNumber() - 1 });
-        const cue = (outcome.events ?? []).filter((e) => e.visibility === 'referee' && !REFEREE_NOISE.has(e.event_type)).length;
-        if (cue && player.length) out(`  (${cue} new line${cue === 1 ? '' : 's'} on the referee's screen only. Read ${cue === 1 ? 'it' : 'them'} under the referee's hat with: ref log --prompts)`);
-        else if (cue) out(`  (${cue} of them are things a referee is told, not dice. Read them under the referee's hat with: ref log --prompts)`);
+        const told = (outcome.events ?? []).filter((e) => e.visibility === 'referee' && !REFEREE_NOISE.has(e.event_type));
+        const cue = told.length;
+        const asks = told.filter(asksReferee).length;
+        const plural = (n, one, many) => (n === 1 ? one : many);
+        if (cue && !asks) out(`  (${cue} new line${plural(cue, '', 's')} on the referee's screen only: nothing for a referee to do. ${plural(cue, 'It reports', 'They report')} what the game has already done.)`);
+        else if (cue && player.length) out(`  (${cue} new line${plural(cue, '', 's')} on the referee's screen only; ${asks} ${plural(asks, 'asks', 'ask')} the referee to do something. Read ${plural(cue, 'it', 'them')} under the referee's hat with: ref log --prompts)`);
+        else if (cue) out(`  (${cue} ${plural(cue, 'line', 'lines')} on the referee's screen only; ${asks} ${plural(asks, 'asks', 'ask')} the referee to do something. Read ${plural(cue, 'it', 'them')} under the referee's hat with: ref log --prompts)`);
       }
       void all;
       return { player, hidden };
@@ -229,9 +303,10 @@ export function createRuntime(ctx, store, meta) {
       return scene;
     },
 
-    /** Print what changed in hit points. */
+    /** Print what changed in hit points, and in conditions, each under its own label. */
     printHp(before, after) {
       for (const change of hpChanges(before, after)) out(`  Hit points: ${change}.`);
+      for (const change of conditionChanges(before, after)) out(`  Condition: ${change}.`);
     },
   };
   return rt;

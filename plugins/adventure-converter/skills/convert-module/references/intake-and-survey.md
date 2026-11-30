@@ -22,7 +22,8 @@ Ask these before any work, in one batch. Each answer changes what the team build
 | Where should the workspace live? | Module content must not land in a public repository. | A directory outside any repository, or an ignored directory in a private one. |
 | Might the result ever be shared or published? | A shared result needs the rights holder's permission, and it changes how closely text may follow the module. | No. It is for the owner's own table. |
 | Which app will run it, and at which version? | What players and the referee see differs by app and version. | bxvtt at its current release. |
-| How much referee does the adventure assume? | "Playable solo", "a light referee", and "a full referee" lead to different triggers and prompts. | Playable solo, better with a referee. |
+| How much referee does the adventure assume? | "No referee at all", "playable solo", "a light referee", and "a full referee" lead to different triggers and prompts. "No referee at all" means one person plays the party, never opens the referee's panel, and sets no flag by hand: pass `--no-referee` to `init-workspace.mjs`, which writes `"referee": "none"` to `workspace.json`, and paste the no-referee ruling from `DECISIONS.md`. The lint, the checker, and the campaign template then hold the adventure to it, and the playtesters get a policy sheet with the referee's hat off until the audit. | Playable solo, better with a referee. |
+| Which levels will the owner play it at? | It sets the adventure's `party` field, the playtest party, and whether the danger is scaled. If the owner's levels differ from the module's, the rule-system sheet scales the danger once, by the SRD's rules, and you show the owner that scaling at the survey. Say plainly that old-school play is lethal at any level, and that the conversion won't be tuned afterwards so that characters survive. | The module's stated levels. |
 | When the module as written isn't fun to play, may the conversion change it? | Sets the policy on changes and additions. | Yes: change for play, keep the module's version in the referee's text, and list every change. |
 | Which party is it for, if the module doesn't say? | Danger and treasure are judged against a party. | The module's stated levels, with a party of six. |
 | Should defects found in the engine or the apps be filed as issues, and where? | Filing is outward-facing. | Record them in `reviews/upstream-findings.md` and ask again at wrap-up. |
@@ -69,7 +70,8 @@ export BXAPI_URL=http://127.0.0.1:<port>
 
 - Pick a port nobody else is using. If the owner has other projects on the machine, ask which ports are taken.
 - Record the process ID the script prints in `RUN.md`. At the end of the run, stop it with `tools/start-bxapi.sh --stop <port>`, which stops only the server that script started. Never stop a process by name.
-- Use the newest released version of the engine, because the owner's app will move to it. Record the engine and API versions that `catalogs.mjs` reports.
+- Use the newest released version of the engine, because the owner's app will move to it. `tools/start-bxapi.sh` defaults to bxapi v0.10.0 (osrlib 2.18.0); pass `BXAPI_TAG=<tag>` for a newer release. Record the engine and API versions that `catalogs.mjs` reports.
+- A module that is one image and not a PDF: pass the image to `init-workspace.mjs --pdf` or `intake.mjs`. It becomes page 1 with no text layer, so transcribe it by hand into `ref/module-text.txt` under the page marker before anything else, and tell the auditor to read the transcription and the image side by side first.
 - Tell every agent the one URL it may talk to. An agent that guesses a port can hit another project's server.
 
 ## Catalogs and probes

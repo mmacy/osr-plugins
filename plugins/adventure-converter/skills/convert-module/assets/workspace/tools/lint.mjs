@@ -7,16 +7,39 @@
 import { carvedCells, edgeKey, step } from './lib.mjs';
 import { derive, saveBand } from './rules.mjs';
 import { feedSentence, strings } from './text.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+
+// Local change (osrlib 2.18.0): a rule that guards against an engine behaviour runs only while the
+// probe for it says the behaviour is there. ref/probes.txt is written by tools/probe.mjs, and a line
+// that starts with "changed" names a probe whose statement no longer holds on this run's server.
+const probesFile = new URL('../ref/probes.txt', import.meta.url);
+const changedProbes = new Set(
+  existsSync(probesFile)
+    ? readFileSync(probesFile, 'utf8')
+        .split('\n')
+        .filter((line) => line.startsWith('changed'))
+        .map((line) => line.split(/\s+/)[1])
+    : [],
+);
+
+// "referee": "none" in workspace.json: one person plays the party and nobody opens the referee's
+// panel (init-workspace.mjs --no-referee). The rules no-referee and no-referee-text then apply.
+const workspaceFile = new URL('../workspace.json', import.meta.url);
+export const NO_REFEREE = existsSync(workspaceFile) && JSON.parse(readFileSync(workspaceFile, 'utf8')).referee === 'none';
+// The example site is the model of an adventure with a referee, and it builds alone in every
+// workspace, so the no-referee rules leave it alone.
+const MODEL_PARTS = new Set(['example']);
 
 // level 'error' fails the build. level 'warn' is printed and doesn't fail it.
 export const RULES = {
   'flag-underscore': ['error', 'A flag value contains an underscore. One app prints it as a space, and the referee then types a value that matches nothing. Use a hyphen.'],
   'flag-unknown': ['error', 'A trigger, quest, or gate sets or tests a flag key or value that no module exports.'],
+  'flag-unused-partial': ['warn', 'In a build of one part alone: this part exports a flag value that nothing in it sets or tests. Another part may, so the full build decides.'],
   'flag-unused': ['error', 'A module exports a flag value that nothing in the adventure sets or tests, or one it says the game sets that no trigger sets.'],
   'area-name-number': ['error', 'An area name starts with a key number or letter. Put it after the name, in brackets.'],
   'stuck-door': ['error', 'A stuck door on a level whose wandering chance is zero. Forcing a door makes noise, and noise causes a wandering check even at 0 in 6.'],
   'split-group': ['error', 'A keyed encounter lists one kind of monster on several lines, so the players meet it as several groups.'],
-  'reopening-encounter': ['error', "A keyed encounter whose stance isn't attacks, in an area of more than one cell. It opens again on every step the party takes inside the area."],
+  'reopening-encounter': ['error', "A keyed encounter whose stance isn't attacks, in an area of more than one cell, on a server where the probe keyed-reopens reports \"changed\": there the encounter opens again on every step the party takes inside the area. At osrlib 2.18.0 it doesn't, the probe holds, and the rule is off."],
   'hidden-cache': ['error', "A cache the site marks hidden that isn't behind a secret door or a gate, so the players see it and empty it with one command."],
   'cache-cell': ['error', 'A treasure cache with a cell in an area of more than one cell. Give the cache a one-cell area of its own, or drop the cell.'],
   'journal-and-spawn': ['error', "A trigger has a journal line and a consequence that spawns monsters. The journal line is written at a different moment from the game's own lines about the monsters and reads wrongly."],
@@ -32,6 +55,9 @@ export const RULES = {
   'text-machinery': ['warn', 'Text names the machinery: "flag" or "trigger" in players\' text, or "the engine", a quoted flag value, or an id in referee text.'],
   'text-fired-opening': ['warn', "A trigger's fired text doesn't open with its condition. A referee can read it before the trigger fires."],
   'text-length': ['warn', "A text is longer than the house style sheet's limit for its element, in words: 250 for a level's guidance, 80 for a paragraph of referee notes, 60 for an area description, and so on down the sheet's Words column."],
+  'no-referee': ['error', 'The workspace says nobody runs the adventure as referee, and a flag value is set by the referee (setBy referee or either), the module exports an instruction to the referee, or a trigger is only a prompt (no consequence and no journal line). Nobody would ever act on it.'],
+  'no-referee-text': ['warn', 'The workspace says nobody runs the adventure as referee, and the adventure has a hook, which bxvtt shows to the referee alone.'],
+  'town-service-section': ['warn', "A town service line that bxvtt 0.9.0 files under the wrong part of town, so a service the game offers (the outfitter, the temple, or the buyer of treasure) has no section and the app hides it."],
   'text-area-name': ['warn', "An area name reads wrongly inside the sentence an app's feed puts it in."],
 };
 
@@ -66,12 +92,13 @@ const STYLE = {
   },
 };
 
-// Referee commands at bxapi 0.4.0, used when ref/catalogs/commands.json is missing.
+// Referee commands at bxapi 0.10.0, used when ref/catalogs/commands.json is missing.
 const KNOWN_COMMANDS = [
   'grant_item', 'grant_coins', 'award_xp', 'set_flag', 'spawn_monsters', 'spawn_npc_party', 'set_door_state',
   'place_party', 'advance_time', 'identify_item', 'roll_dice', 'mark_trigger_fired', 'add_journal_entry', 'record_note',
   'activate_quest', 'reveal_objective', 'complete_objective', 'complete_quest', 'end_encounter', 'remove_item',
-  'remove_coins', 'add_member', 'remove_member',
+  'remove_coins', 'add_member', 'remove_member', 'set_carrying_treasure', 'set_trap_state', 'damage_member',
+  'heal_member', 'set_member_condition', 'clear_member_condition', 'set_hidden_state', 'increment_flag', 'resolve_area',
 ];
 
 const cellKey = ([x, y]) => `${x},${y}`;
@@ -126,6 +153,10 @@ export function flagUses(payload) {
     if (kind === 'flag_set') uses.push({ key: node.key, value: node.value ?? null, how: 'answer', where, owner });
     if (kind === 'flag_equals') uses.push({ key: node.key, value: node.value, how: 'test', where, owner });
     if (kind === 'set_flag') uses.push({ key: node.key, value: node.value, how: 'set', where, owner });
+    // Local change (osrlib 2.18.0): a count moves by increment_flag, which writes every count in
+    // turn, and flag_at_least tests a range of counts. Both stand for any value of the key.
+    if (kind === 'increment_flag') uses.push({ key: node.key, value: null, how: 'set', where, owner });
+    if (kind === 'flag_at_least') uses.push({ key: node.key, value: null, how: 'test', where, owner });
     for (const child of Object.values(node)) walk(child, where, owner);
   }
   for (const t of payload.triggers ?? []) walk({ when: t.when, conditions: t.conditions, consequences: t.consequences }, `trigger ${t.id}`, { type: 'trigger', id: t.id });
@@ -227,8 +258,11 @@ export function lint(payload, parts, context) {
   }
   // A monster or an item belongs to the site whose name starts its id, or to the only site there is.
   const siteParts = parts.filter((p) => p.kind === 'site');
+  // The id is the site's name, or starts with it and an underscore. When one site's name starts
+  // another's (mill and mill-cellar), the longer name wins.
+  const startsId = (id, name) => String(id) === name.replace(/-/g, '_') || String(id).startsWith(`${name.replace(/-/g, '_')}_`);
   const byPrefix = (id) =>
-    siteParts.find((p) => String(id).startsWith(p.name.replace(/-/g, '_')))?.name ?? (siteParts.length === 1 ? siteParts[0].name : undefined);
+    siteParts.filter((p) => startsId(id, p.name)).sort((a, b) => b.name.length - a.name.length)[0]?.name ?? (siteParts.length === 1 ? siteParts[0].name : undefined);
   const partOf = (ref) => owner[ref.type]?.get(ref.id);
   const partOfString = (entry) => {
     const c = entry.ctx;
@@ -258,7 +292,7 @@ export function lint(payload, parts, context) {
     }
     if (!declaredKeys.has(use.key)) {
       once('flag-unknown', part, use.key, `${use.where} uses the flag ${use.key}, and no module exports it. Declare it with flag() and add it to the module's flags export.`);
-    } else if (use.value !== null && !declaredValues.has(`${use.key}=${use.value}`)) {
+    } else if (use.value !== null && !declaredValues.has(`${use.key}=${String(use.value)}`)) {
       once('flag-unknown', part, `${use.key}=${use.value}`, `${use.where} uses the value ${use.value} of the flag ${use.key}, and no module exports that value.`);
     }
   }
@@ -267,11 +301,15 @@ export function lint(payload, parts, context) {
       once('flag-underscore', entry.module, `${entry.key}=${entry.value}`, `The module exports the value ${entry.value}. Use a hyphen in place of the underscore.`);
     }
     if (!context.inDocument.includes(entry.module)) continue;
-    const mine = uses.filter((use) => use.key === entry.key && (use.value === entry.value || (use.how === 'answer' && use.value === null)));
+    // A count's values are exported as text ('3') and written as numbers (3), so compare them as text.
+    const mine = uses.filter((use) => use.key === entry.key && (String(use.value) === String(entry.value) || use.value === null));
+    // A build of one part alone sees only that part's uses. Another part may set or test the value,
+    // so the finding is a warning there, and the full build decides.
+    const unused = context.partial ? 'flag-unused-partial' : 'flag-unused';
     if (mine.length === 0) {
-      once('flag-unused', entry.module, `${entry.key}=${entry.value}`, 'The module exports this value, and nothing in the adventure sets or tests it. Remove it, or allow it with the reason if it works by matching nothing.');
+      once(unused, entry.module, `${entry.key}=${entry.value}`, 'The module exports this value, and nothing in the adventure sets or tests it. Remove it, or allow it with the reason if it works by matching nothing.');
     } else if (entry.setBy === 'game' && !mine.some((use) => use.how === 'set')) {
-      once('flag-unused', entry.module, `${entry.key}=${entry.value}`, 'The module says the game sets this value, and no trigger sets it. Add the trigger, or change setBy to referee.');
+      once(unused, entry.module, `${entry.key}=${entry.value}`, 'The module says the game sets this value, and no trigger sets it. Add the trigger, or change setBy to referee.');
     }
   }
 
@@ -300,7 +338,9 @@ export function lint(payload, parts, context) {
           if (repeated) {
             add('split-group', part, id, `The encounter lists ${repeated} on more than one line. Use one line with one copy, let the game roll the hit points, and put the module's listed hit points in the referee notes.`);
           }
-          if (a.cells.length > 1 && a.encounter.stance !== 'attacks') {
+          // The probe keyed-reopens states the 2.18.0 behaviour (no reopening on a step inside), so
+          // "changed" means the older engine's reopening is back.
+          if (a.cells.length > 1 && a.encounter.stance !== 'attacks' && changedProbes.has('keyed-reopens')) {
             add('reopening-encounter', part, id, `The encounter has the stance ${a.encounter.stance ?? 'rolled'} in an area of ${a.cells.length} cells, so it opens again on each step inside. Key it in a one-cell area, or bring the creature in with a trigger.`);
           }
         }
@@ -332,13 +372,72 @@ export function lint(payload, parts, context) {
         continue;
       }
       const { f, d, l, cells } = matches[0];
+      // Local change (osrlib 2.18.0): a cache with FeatureSpec.hidden is hidden by the engine until a
+      // search or set_hidden_state finds it, wherever it stands.
+      if (f.kind === 'treasure_cache' && f.hidden === true) continue;
       if (f.kind !== 'treasure_cache') {
         add('hidden-cache', part.name, marker, `The feature is a ${f.kind}, not a treasure cache.`);
       } else if (cells.some((cell) => reach.has(`${d.id}:${l.number}:${cellKey(cell)}`))) {
-        add('hidden-cache', part.name, marker, 'The party can walk to this cache from the entrance without finding a secret door or passing a gate, so the players see it and empty it with one command. Put it in a one-cell area behind a secret door, with a referee flag that reveals the door.');
+        add('hidden-cache', part.name, marker, 'The party can walk to this cache from the entrance without finding a secret door or passing a gate, so the players see it and empty it with one command. Give the cache hidden: true (osrlib 2.18.0), which a search for secret doors on its cell or a setHiddenState consequence reveals, or put it in a one-cell area behind a secret door.');
       } else if (f.cell) {
-        add('hidden-cache', part.name, marker, 'The cache has a cell, and the game shows a feature with a cell once light reaches that cell, which can be from outside its area. Remove the cell and make the hidden space an area, so that the players see the cache only once the party is inside.');
+        add('hidden-cache', part.name, marker, 'The cache has a cell, and the game shows a feature with a cell once light reaches that cell, which can be from outside its area. Give it hidden: true, or remove the cell and make the hidden space an area, so that the players see the cache only once the party is inside.');
       }
+    }
+  }
+
+  // --- No referee -------------------------------------------------------------------------------
+  if (NO_REFEREE) {
+    for (const entry of context.declared) {
+      if (entry.setBy === 'game' || MODEL_PARTS.has(entry.module) || MODEL_PARTS.has(entry.site)) continue;
+      if (context.inDocument.length && !context.inDocument.includes(entry.module) && entry.module !== 'shared') continue;
+      once('no-referee', entry.module, `${entry.key}=${entry.value}`, `The value is set by ${entry.setBy === 'referee' ? 'the referee' : 'the referee or the game'}, and nobody runs this adventure as referee. Make a trigger set it (setBy 'game'), or drop it.`);
+    }
+    for (const part of parts) {
+      if (MODEL_PARTS.has(part.name)) continue;
+      for (const { at } of part.instructions ?? []) add('no-referee', part.name, at, 'The module exports an instruction to the referee, and nobody runs this adventure as referee. Carry the rule with a trigger, a trap, or a gate, or tell the players what they need in their own text.');
+    }
+    for (const t of payload.triggers ?? []) {
+      const part = owner.trigger.get(t.id);
+      if (MODEL_PARTS.has(part)) continue;
+      if (!(t.consequences ?? []).length && !t.narrative?.journal) {
+        add('no-referee', part, `trigger ${t.id}`, 'The trigger changes nothing and writes no journal line, so only a referee would read it, and nobody runs this adventure as referee. Give the players the line, or drop the trigger and keep the text in a feature\'s referee notes as a record.');
+      }
+    }
+    (payload.hooks ?? []).forEach((hook, n) => {
+      const part = owner.hook.get(hook);
+      if (MODEL_PARTS.has(part)) return;
+      add('no-referee-text', part, `hook ${n + 1}`, 'bxvtt shows hooks to the referee alone, and nobody runs this adventure as referee. Put what the players should read in the adventure\'s or the town\'s description, or in quest text.');
+    });
+  }
+
+  // --- Town services ----------------------------------------------------------------------------
+  // Local change (bxvtt 0.9.0): bxvtt 0.9.0 matches each whole service line, name and offer, against
+  // these keyword lists in this order, and hides a section no line matches once any line is readable
+  // (bxvtt 0.9.0, apps/web/src/features/town/services.ts, KEYWORDS, ORDER, townListsService).
+  {
+    const KEYWORDS = {
+      temple: /temple|shrine|healing|healer|cure|clinic|chapel|church|priest|cleric|apothecary/i,
+      treasure: /buys|moneychanger|gems|jewel|pawn|appraiser|broker|buyer/i,
+      outfitter: /weapon|armour|armor|gear|store|smith|shop|market|arms|outfitter|merchant|trader|supplies/i,
+      rest: /bed|inn\b|rest|supper|study|food|tavern|lodging|room|board|hostel/i,
+    };
+    const ORDER = ['temple', 'treasure', 'outfitter', 'rest'];
+    const sectionOf = (line) => ORDER.find((section) => KEYWORDS[section].test(line)) ?? null;
+    const lines = payload.town?.services ?? [];
+    const sections = lines.map(sectionOf);
+    const readable = sections.some((section) => ['outfitter', 'temple', 'treasure'].includes(section));
+    if (lines.length && readable) {
+      for (const section of ['outfitter', 'temple', 'treasure']) {
+        if (sections.includes(section)) continue;
+        const claimed = lines
+          .map((line, n) => ({ line, n, section: sections[n] }))
+          .filter((entry) => entry.section && KEYWORDS[section].test(entry.line))
+          .map((entry) => `line ${entry.n + 1} ("${entry.line}") matched ${entry.section} first`);
+        add('town-service-section', 'campaign', `town ${section}`, `No service line is read as the ${section}, so bxvtt hides that part of town. ${claimed.length ? `${claimed.join('; ')}.` : 'No line has any of its words.'} Lines are matched whole, temple words first: ${KEYWORDS.temple.source}.`);
+      }
+      lines.forEach((line, n) => {
+        if (sections[n] === null) add('town-service-section', 'campaign', `town service ${n + 1}`, `"${line}" matches no part of town, so bxvtt shows it under no button.`);
+      });
     }
   }
 

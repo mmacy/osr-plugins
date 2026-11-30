@@ -22,8 +22,9 @@ export default {
   section: 'Doors and traps',
   issue: 'osrlib-python#544',
   claim:
-    'A search for room traps finds a trap that springs on entry only from a cell of the trap\'s own area: from the next cell a passed roll finds nothing. The trap rolls on every entry until it springs or is found, including the step back from a cell beyond it. A trap that springs when a door opens can be found from outside that door, before it can spring.',
+    'A passed search for room traps from the cell next to a trap that springs on entry finds it, and a found trap never springs: stepping onto it and back rolls nothing. A trap that springs when a door opens can be found from outside that door, and opening the door then rolls nothing.',
   async run(bench) {
+    // Stated at osrlib 2.18.0. At 2.13.0 a search found such a trap only from a cell of its own area.
     let entry = null;
     for (let seed = 1; seed <= 40 && entry === null; seed += 1) {
       const game = await bench.game(
@@ -48,18 +49,12 @@ export default {
       await game.move('east');
       const beside = await search(game);
       if (!beside.passed) continue; // Nobody's roll passed, so this seed shows nothing.
-      const first = rolls(await game.move('east'), 'trap_spring');
-      if (first.some((roll) => roll.passed)) continue; // It sprang, so nothing is left to find.
+      const onto = rolls(await game.move('east'), 'trap_spring').length;
       const past = rolls(await game.move('east'), 'trap_spring').length;
-      const back = rolls(await game.move('west'), 'trap_spring');
-      if (back.some((roll) => roll.passed)) continue;
-      const onCell = await search(game);
-      if (!onCell.passed) continue;
-      await game.move('east');
-      const afterFound = rolls(await game.move('west'), 'trap_spring').length;
-      entry = { beside, first: first.length, past, back: back.length, onCell, afterFound };
+      const back = rolls(await game.move('west'), 'trap_spring').length;
+      entry = { beside, rolled: onto + past + back };
     }
-    if (entry === null) throw new Error('seeds 1 to 40 never gave a passed search beside the trap and on it with the trap unsprung');
+    if (entry === null) throw new Error('seeds 1 to 40 never gave a passed search beside the trap');
 
     let door = null;
     for (let seed = 1; seed <= 40 && door === null; seed += 1) {
@@ -88,16 +83,8 @@ export default {
     if (door === null) throw new Error('seeds 1 to 40 never gave a passed search outside the trapped door');
 
     return {
-      holds:
-        !entry.beside.found &&
-        entry.first === 1 &&
-        entry.past === 0 &&
-        entry.back === 1 &&
-        entry.onCell.found &&
-        entry.afterFound === 0 &&
-        door.found &&
-        door.rolledOnOpening === 0,
-      saw: `a passed search from the next cell ${entry.beside.found ? 'found the trap' : 'found nothing'}. The trap rolled ${entry.first} time on the first entry, ${entry.past} on the step past it, and ${entry.back} on the step back. A passed search on the trap's cell ${entry.onCell.found ? 'found it' : 'found nothing'}, and it then rolled ${entry.afterFound} times. A passed search outside a door with a trap behind it ${door.found ? 'found the trap' : 'found nothing'}, and opening the door then rolled ${door.rolledOnOpening} times`,
+      holds: entry.beside.found && entry.rolled === 0 && door.found && door.rolledOnOpening === 0,
+      saw: `a passed search from the next cell ${entry.beside.found ? 'found the trap' : 'found nothing'}, and stepping onto it, past it, and back rolled ${entry.rolled} times. A passed search outside a door with a trap behind it ${door.found ? 'found the trap' : 'found nothing'}, and opening the door then rolled ${door.rolledOnOpening} times`,
     };
   },
 };

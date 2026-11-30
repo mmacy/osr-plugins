@@ -18,7 +18,9 @@ This skill is reference material. The procedure for building is in [build-advent
 
 ## Before you rely on anything here
 
-Everything in these files was observed at osrlib 2.13.0, bxapi 0.4.0, and bxvtt 0.7.0, on 2026-11-28. The engine and the apps change.
+Everything in these files was first observed at osrlib 2.13.0, bxapi 0.4.0, and bxvtt 0.7.0, on 2026-11-28. On 2026-11-29 a conversion run at osrlib 2.18.0, bxapi 0.10.0, and bxvtt 0.9.0 corrected what had changed: the probes were brought up to 2.18.0 (52 hold), and a statement still marked 2.13.0 or 0.7.0 was not rechecked. The engine and the apps change.
+
+The format's own field descriptions are in `ref/catalogs/adventure-schema.json`, which `node tools/catalogs.mjs` saves from your server. Read a field's description there before you rely on a reference's account of it. A field that validates is not proof that the engine reads it (a breath weapon's `save_effect` validates and is never read at 2.18.0), so a probe or the engine's source settles a behaviour.
 
 1. Check the versions your workspace recorded in `ref/catalogs/` against those.
 2. Read `ref/probes.txt`, or run `node tools/probe.mjs`. Each probe tests one behaviour in [engine-behaviour.md](references/engine-behaviour.md) against your server. Where a probe prints "changed", the engine has moved: believe the probe, work out the new behaviour with a small experiment, and tell the lead.

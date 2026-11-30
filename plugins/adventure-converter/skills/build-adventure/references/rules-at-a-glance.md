@@ -17,11 +17,11 @@ In the "Explained in" notes, **patterns** is [patterns.md](../../adventure-forma
 ## The map
 
 4. **Every cell the party can stand on is in an area with text.** A cell in no area prints nothing. Explained in: patterns, "Areas, cells, and where text shows".
-5. **A keyed encounter whose stance isn't `attacks` goes in a one-cell area** (lint `reopening-encounter`). It opens again on every step inside its area until it is resolved. Explained in: engine, "A keyed encounter opens again on every step".
-6. **A one-cell area narrows the fight to two characters side by side.** Don't cut one where the module's fight is in the open. Explained in: engine, "A one-cell area lets two fight side by side, whatever room it is in".
+5. **A keyed encounter blocks the way while it is open, whatever its stance.** At osrlib 2.18.0 it opens again only when the party walks back in from outside, so it no longer needs a one-cell area (lint `reopening-encounter` is off while the probe `keyed-reopens` holds). Explained in: engine, "A keyed encounter opens again when the party walks back in" and "A keyed encounter blocks the way, whatever its stance".
+6. **A corridor one cell wide narrows the fight to two characters side by side.** At osrlib 2.18.0 a one-cell area inside a room no longer does. Explained in: engine, "How many fight side by side".
 7. **A feature is listed from every cell of its area.** So a thing to find or act on gets a one-cell area. A feature with a `cell` also shows from outside, when the party's light reaches the cell. Explained in: engine, "When the players' view shows a feature".
-8. **Every level is dark, outdoors too.** What an unlit party must notice goes in a journal entry. Explained in: engine, "Every level is dark".
-9. **A room trap rolls on every move into its area until it springs, and a search finds it only from its own cell.** Warn of it, leave a way round it, and put nothing the party must reach behind it. Explained in: engine, "A room trap rolls 2 in 6 on every step and springs once" and its entry on searching for one.
+8. **A level is dark unless it sets `light: 'daylight'`** (osrlib 2.18.0). What an unlit party must notice goes in a journal entry. Explained in: engine, "A level is dark unless it says daylight".
+9. **A room trap rolls on every move into its area until it springs, at its `chance_in_six`, and a resetting one keeps rolling.** At osrlib 2.18.0 a passed search from the next cell finds it and a found trap never springs, so warn of it where the party can stop and search. Explained in: engine, "A room trap rolls on every step, at the chance it states" and "A room trap can be found from the next cell".
 10. **No stuck door on a level with no wandering checks** (lint `stuck-door`). Forcing it causes a check even at 0 in 6. Explained in: engine, "Forcing a door brings wandering monsters, even at 0 in 6".
 11. **An area's name reads inside "The party enters the ...".** No article, no colon, no full stop, and the key number after the name (lint `area-name-number`, `text-area-name`). Explained in: patterns, "Naming".
 
@@ -60,7 +60,7 @@ In the "Explained in" notes, **patterns** is [patterns.md](../../adventure-forma
 
 31. **The players get a decision before the first fight, and the game can carry out each answer.** Explained in: [fun.md](fun.md), item 1.
 32. **The party finds something, and the quest ends in town.** Explained in: [fun.md](fun.md), items 3 and 10.
-33. **Danger is fair when the players could have known and could have chosen.** Keep the module's numbers. Nobody balances an encounter or raises a reward. Explained in: [old-school-play.md](../../playtest-adventure/references/old-school-play.md).
+33. **Danger is fair when the players could have known and could have chosen.** Keep the numbers the rule-system sheet gives, which are the module's, scaled once to the owner's party by the SRD's rules where the two differ. Nobody lowers a number or raises a reward because characters died. Explained in: [old-school-play.md](../../playtest-adventure/references/old-school-play.md).
 
 ## The tools
 

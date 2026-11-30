@@ -15,7 +15,7 @@ Contents:
 - Mark every problem with its layer: `content` (the module), `conversion` (how it was built for the game), `engine`, `client wording`, `play tool`, or `my error`.
 - Give no score out of 10. The verdict is the level and its evidence.
 - Keep the story short. The measures and the findings are what the builders use.
-- Write sections 1 to 6 before you run `ref story`. Write section 7 after it, and don't go back and change the earlier sections. If section 7 shows that an earlier statement was wrong, say so in section 7.
+- The order is the one in the skill's site pass: measure, then write sections 1 to 6 and save the file, then audit (`ref log`, `ref view --level`, `ref story`), then write section 7. Don't go back and change the earlier sections. If section 7 shows that an earlier statement was wrong, say so in section 7. If the audit was refused, section 7 says so (see "An adventure with no referee" in the skill).
 
 ## The template
 

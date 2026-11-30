@@ -105,7 +105,9 @@ function sizeOf(entry, always = false) {
 function playersHalf() {
   const out = [];
   for (const entry of all.filter((e) => e.who === 'players')) {
-    out.push(line(`${tagString(entry)}${entry.label}${sizeOf(entry)}`, entry.text));
+    // A hook is public in the format, and bxvtt 0.9.0 shows it to the referee only.
+    const where = entry.path === '.hooks[]' ? ' (public in the format; bxvtt shows it to the referee only)' : '';
+    out.push(line(`${tagString(entry)}${entry.label}${where}${sizeOf(entry)}`, entry.text));
     if (entry.path.endsWith('.areas[].name')) {
       out.push(line(`${tagString(entry)}${entry.label}, in the feed's sentence`, feedSentence(entry.text)));
     }
@@ -140,7 +142,9 @@ const patternWords = (p) => {
 };
 const conditionWords = (c) =>
   c.condition_type === 'flag_equals'
-    ? `the flag ${c.key} is ${c.value}`
+    ? `the flag ${c.key} ${c.negate ? 'is not' : 'is'} ${c.value}`
+    : c.condition_type === 'flag_at_least'
+      ? `the count ${c.key} is ${c.negate ? 'below' : 'at least'} ${c.value}`
     : c.condition_type === 'has_item'
       ? `the party carries ${c.item_id}${c.consumes ? ' (and it is used up)' : ''}`
       : JSON.stringify(c);
@@ -228,9 +232,17 @@ function refereeHalf() {
             ...f.valuables.map((v) => `${v.kind} "${v.name}" ${v.value_gp} gp`),
             ...f.item_ids,
             ...f.magic_item_ids,
+            // osrlib 2.18.0: a magic item written in full, with a scroll's spells chosen by the author.
+            ...(f.magic_items ?? []).map((m) => (m.spell_ids?.length ? `${m.template_id} (${m.spell_ids.join(', ')})` : m.template_id)),
           ];
-          const seen = f.cell ? `on the cell (${f.cell}): the game shows it once light reaches that cell, and bxvtt then lists it anywhere in its area` : `no cell: listed for the players once the party is in the area${areaCells ? ` (${areaCells} cell${areaCells === 1 ? '' : 's'})` : ''}`;
-          lines.push(line(`${owner}${label} holds`, `${holds.join(', ') || 'nothing'}. ${seen}`));
+          const shown = f.cell ? `on the cell (${f.cell}): the game shows it once light reaches that cell, and bxvtt then lists it anywhere in its area` : `no cell: listed for the players once the party is in the area${areaCells ? ` (${areaCells} cell${areaCells === 1 ? '' : 's'})` : ''}`;
+          // osrlib 2.18.0: a hidden cache is left out of the players' view until it is found.
+          const hiddenWords = f.cell
+            ? `hidden, on the cell (${f.cell}): not in the players' view until a search for secret doors on that cell finds it, or a set_hidden_state consequence reveals it`
+            : `hidden, with no cell: not in the players' view until a search for secret doors on a cell of its area finds it, or a set_hidden_state consequence reveals it`;
+          const seen = f.hidden ? hiddenWords : shown;
+          const guard = f.guarded === false ? ' Not guarded by the area\'s monsters.' : '';
+          lines.push(line(`${owner}${label} holds`, `${holds.join(', ') || 'nothing'}. ${seen}.${guard}`.replace(/\.\.$/, '.')));
         } else if (f.cell) {
           lines.push(line(`${owner}${label} cell`, `(${f.cell}): the game shows it once light reaches that cell, and bxvtt then lists it anywhere in its area`));
         }
@@ -243,7 +255,7 @@ function refereeHalf() {
         out.push(line(`${owner}${here}`, `"${area.name}", ${area.cells.length} cell${area.cells.length === 1 ? '' : 's'}`));
         if (area.encounter) {
           const e = area.encounter;
-          out.push(line(`${owner}${here} encounter`, `${e.monsters.map((m) => `${count(m)} ${m.template_id}`).join(', ')}. Stance ${e.stance ?? 'rolled'}, aware ${e.aware}, hoard ${e.hoard}`));
+          out.push(line(`${owner}${here} encounter`, `${e.monsters.map((m) => `${count(m)} ${m.template_id}`).join(', ')}. Stance ${e.stance ?? 'rolled'}${e.stance_fixed ? ' (fixed: a parley changes nothing)' : ''}, aware ${e.aware}${e.party_aware ? ', the party can\'t be surprised' : ''}${e.requires ? `, present only while ${conditionWords(e.requires)}` : ''}, hoard ${e.hoard}`));
         }
         if (area.trap) out.push(line(`${owner}${here} room trap`, JSON.stringify(area.trap)));
         out.push(...text(`${here} room trap, manual effect`, owner));
@@ -317,7 +329,10 @@ function refereeHalf() {
   for (const q of doc.quests.filter((x) => keep('quest', x.id))) {
     const owner = tag('quest', q.id);
     const clause = (c) => (c ? `${patternWords(c.pattern)}${watched(c.pattern)}${c.conditions?.length ? `, if ${c.conditions.map(conditionWords).join(' and ')}` : ''}` : 'by the referee only');
-    out.push(line(`${owner}quest ${q.id}`, `"${q.name}". Starts when ${clause(q.activation)}. Completes on ${q.completion ?? 'all'} of ${q.objectives.length} objectives${q.concludes_adventure ? ', and ends the adventure' : ''}. Rewards: ${(q.rewards ?? []).map(consequenceWords).join('; ') || 'none'}`));
+    // osrlib 2.18.0: a quest with no activation is active from the start of the game. No event
+    // announces it, so an app prints no "New quest" line and shows the offer only in its quest list.
+    const starts = q.activation ? `Starts when ${clause(q.activation)}` : 'Active from the start of the game, with no activation event, so no "New quest" line is printed and the offer shows only in the quest list';
+    out.push(line(`${owner}quest ${q.id}`, `"${q.name}". ${starts}. Completes on ${q.completion ?? 'all'} of ${q.objectives.length} objectives${q.concludes_adventure ? ', and ends the adventure' : ''}. Rewards: ${(q.rewards ?? []).map(consequenceWords).join('; ') || 'none'}`));
     for (const o of q.objectives) {
       out.push(line(`${owner}quest ${q.id} objective ${o.id}`, `"${o.name}"${o.hidden ? ` (hidden until ${clause(o.reveal_when)})` : ''}. Completes when ${clause(o.when)}`));
     }

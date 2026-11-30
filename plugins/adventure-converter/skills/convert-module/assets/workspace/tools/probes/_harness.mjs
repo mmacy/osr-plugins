@@ -80,6 +80,9 @@ export function feature(spec) {
     coins: coins(spec.coins),
     valuables: [],
     trap: null,
+    // Fields the format gained after osrlib 2.13.0, written only when a probe gives them.
+    ...(spec.hidden === undefined ? {} : { hidden: spec.hidden }),
+    ...(spec.guarded === undefined ? {} : { guarded: spec.guarded }),
   };
 }
 

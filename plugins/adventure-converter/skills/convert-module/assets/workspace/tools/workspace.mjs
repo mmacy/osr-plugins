@@ -60,6 +60,13 @@ export function workspace() {
 
 export const sourceDir = () => at('src', workspace().slug);
 
+// True when workspace.json says nobody runs the adventure as referee ("referee": "none", written by
+// init-workspace.mjs --no-referee). The lint, the checker, and the flag lists read it.
+export function noReferee() {
+  const file = at('workspace.json');
+  return existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).referee === 'none';
+}
+
 export function readJson(path, hint) {
   if (!existsSync(path)) fail(`${shown(path)} doesn't exist. ${hint}`);
   return JSON.parse(readFileSync(path, 'utf8'));

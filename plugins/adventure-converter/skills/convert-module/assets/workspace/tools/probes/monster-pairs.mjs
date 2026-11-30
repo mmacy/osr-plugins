@@ -1,4 +1,5 @@
-// A bundled monster validates even when its two armour classes, or its THAC0 and bonus, disagree.
+// Validation refuses a bundled monster whose two armour classes, or THAC0 and bonus, disagree.
+// Stated at osrlib 2.18.0. At 2.13.0 such a monster validated (osrlib-python#505).
 import { level } from './_harness.mjs';
 
 export default {
@@ -6,7 +7,7 @@ export default {
   section: 'Encounters',
   issue: 'osrlib-python#505',
   claim:
-    'A bundled monster validates when its ac and ac_ascending disagree, and when its thac0 and attack_bonus disagree.',
+    'Validation refuses a bundled monster whose ac and ac_ascending disagree, or whose thac0 and attack_bonus disagree. Copy a monster with monsterCopy, which keeps each pair consistent.',
   async run(bench) {
     const goblin = await bench.server.must('GET', '/v1/rules/monsters/goblin');
     if (goblin.ac + goblin.ac_ascending !== 19 || goblin.attack_bonus !== 19 - goblin.thac0) {
@@ -19,7 +20,7 @@ export default {
       bench.server.document({ levels: [level({ mask: '###\n#a#\n###', entrance: [1, 1] })], monsters: [lurker] }),
     );
     return {
-      holds: reply.valid === true,
+      holds: reply.valid === false,
       saw: `a copy of the goblin with ac ${lurker.ac} and ac_ascending ${lurker.ac_ascending}, thac0 ${lurker.thac0} and attack_bonus ${lurker.attack_bonus}, was ${reply.valid ? 'accepted' : 'refused'} by validation`,
     };
   },

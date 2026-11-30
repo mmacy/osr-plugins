@@ -66,7 +66,7 @@ The build validates against the server and runs the lint. Fix a lint finding in 
 
 ## The party and the referee
 
-- The adventure is for <!-- Lead: the party, such as six characters of levels 1 to 3 -->.
+- The adventure is for <!-- Lead: the party, such as six characters of levels 1 to 3 -->. Where that differs from the module's party, the rule-system sheet has already scaled the danger to it, once, by the SRD's rules. Build to the sheet. Never lower a number because characters died in your own play or in a playtest: a danger is fair when the players could have known and could have chosen, so build the warning and the way round.
 - It assumes <!-- Lead: playable solo, a light referee, or a full referee -->. Wherever the game needs the referee, give the referee a prompt at that spot and moment.
 - The app is <!-- Lead: bxvtt and its version, or another app -->. What each field shows to whom is in `who-reads-what.md` in the `adventure-format` skill.
 

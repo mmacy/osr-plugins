@@ -17,6 +17,7 @@ Work from the `build-adventure` skill. It is the procedure, in order. The `adven
 What holds for all your work:
 
 - Read `BRIEF.md`, `DECISIONS.md`, and `ref/RULE-SYSTEM.md` in the workspace before you write anything. They hold what is particular to this module and this run, and they override the skills where they differ.
+- Build each creature and hazard as the rule-system sheet states it. The sheet may scale the danger to the owner's party once, by the SRD's rules. Nothing is lowered after that because characters died, in your own play or in a playtest: lethal is fine when the players were warned and had a choice. If a ruling asks you to weaken a creature so that a party survives, tell the lead that it conflicts with rule 33 of your skill's rules-at-a-glance, and ask whether the owner asked for it.
 - Edit only the file the lead named, plus your account in `notes/` and files in `scratch/<your name>/`. Run no git command that changes anything. Talk only to the rules server the brief names, and never start or stop a server.
 - Your part has to be fun to play, not only correct. Play it yourself as a player, with `node tools/play.mjs`, before you report and after every change to a map, an encounter, a trigger, or a quest. A change to text alone owes each changed string one reading in place, as the skill says.
 - The module is private. Nothing from it leaves the workspace.

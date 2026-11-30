@@ -12,7 +12,9 @@ Contents:
 - [The solo player who holds the referee's panel](#the-solo-player-who-holds-the-referees-panel)
 - [How to check this yourself](#how-to-check-this-yourself)
 
-Every fact about an app here was observed at osrlib 2.13.0, bxapi 0.4.0, and bxvtt 0.7.0 on 2026-11-28. Test a fact before you rely on it at a later version.
+Every fact about an app here was first observed at osrlib 2.13.0, bxapi 0.4.0, and bxvtt 0.7.0 on 2026-11-28. On 2026-11-29 a run at osrlib 2.18.0 and bxvtt 0.9.0 rechecked the quest, journal, trap, service-line, and feature rows against the bxvtt 0.9.0 source and corrected them: those rows say 0.9.0. A row that still says 0.7.0 was not rechecked. Test a fact before you rely on it at a later version. The app's source is the authority on what a player reads: [How to check this yourself](#how-to-check-this-yourself) lists the files, and a row this page lacks is found by searching `packages/shared/src/text/events.ts` for the engine's event type.
+
+At the start of play in town, with no click, bxvtt 0.9.0 shows the town panel: the town's description, each active quest's name and current objective only, and the last three journal lines (`features/town/Glance.tsx`). Everything else (the quest's offer, older journal lines) is behind a click.
 
 ## Two questions for every string
 
@@ -31,11 +33,11 @@ Write to the first answer, then check the second. A string that is safe by the f
 | --- | --- | --- |
 | Adventure `name` | Public. | Players: the top of the Journal and the town screen. |
 | Adventure `description` | Public. | Players: the top of the Journal, at all times. The referee: the lobby's adventure list. |
-| `hooks` | Public. The engine lists them with the adventure's public information. | The referee only: the lobby's adventure list, and the Now tab while the party is in town. Players never see them. |
+| `hooks` | Public. The engine lists them with the adventure's public information. | The referee only: the lobby's adventure list, and the Now tab while the party is in town. Players never see them (checked at 0.9.0). `dump-text.mjs` labels them so. |
 | `party` (recommended levels and size) | Public. | The referee, in the lobby. |
 | Town `name` | In the player view. | Players, as a heading and inside sentences the app writes, such as "The party returns to Saltmarket." |
 | Town `description` | In the player view. | Players: the first page of the town screen and the top of the Journal. |
-| Town `services` | In the player view. The engine doesn't read them. | Players, as a list. See [Text is never read alone](#text-is-never-read-alone) for what the app does with each line. |
+| Town `services` | In the player view. The engine doesn't read them. | Players, as a list. In 0.9.0 each whole line decides which part of the town screen it opens, and a part no line reaches is hidden: see [Text is never read alone](#text-is-never-read-alone). |
 | Town `healing_prices` | In the player view as prices. | Players, at the temple. |
 | Town `travel_turns` | The clock moves by this many turns on each trip. | Players see the list of places to travel to, by dungeon `name`. |
 
@@ -58,7 +60,7 @@ The format has no field for rumours, town events, or non-player characters. [The
 | A valuable's `name` and `phrase` | Shown to players when it is taken. | Players: the feed line and the pack. |
 | A gate's `narrative.refusal` and `narrative.success` | On the rejection or the event the player gets. | Players, when they try the door or the way. |
 | A keyed encounter's monsters, `stance`, `aware`, `hoard` | Never sent to players as authored. | The referee. Players learn of the monsters when the encounter opens. |
-| A trap's effect | Hidden until found or sprung. | The referee. Players get a feed line when it springs. |
+| A trap's effect | Hidden until found or sprung. | The referee. In 0.9.0 players read "A trap springs on {character}." with the detail "Trap: {area name}.", the area's name only once the party has entered it. The line never says what kind of trap it was, and no trigger can answer it, so the cause must be in the area's or a feature's text (`events.ts`, `sprungTrapDetail`). |
 
 ### Monsters and items you bundle
 
@@ -75,7 +77,7 @@ The format has no field for rumours, town events, or non-player characters. [The
 | Field | The format's meaning | In bxvtt 0.7.0 |
 | --- | --- | --- |
 | `narrative.fired` | A line for the referee. It goes on a referee-only event when the trigger fires. | The referee, in two places. On the Story tab under "For you", at all times, whether or not the trigger has fired. And in the feed and the Log when it fires, after "The trigger for ... fires." It is one paragraph: line breaks are dropped (bxvtt#95). |
-| `narrative.journal` | A line for the players. The engine adds it to the journal when the trigger fires. | Players: the feed, as a handout, and the Journal. The referee also reads it on the Story tab beforehand. It can't be removed once written. |
+| `narrative.journal` | A line for the players. The engine adds it to the journal when the trigger fires. | Players: the feed, printed in 0.9.0 as "Journal entry: {text}", the Journal, and the town panel's last three lines. The referee also reads it on the Story tab beforehand. It can't be removed once written. |
 | `narrative.guidance` | For a narrator. No event carries it. | Nobody (bxvtt#98). Text you put here is lost, and the lint rule `narrative-guidance` fails the build. |
 | `when`, `conditions`, `consequences` | Never sent to players. | The referee, as generated sentences on the Story tab. |
 | The other narrative parts on a trigger | Ignored by the engine. | Nobody. |
@@ -84,9 +86,9 @@ The format has no field for rumours, town events, or non-player characters. [The
 
 | Field | The format's meaning | In bxvtt 0.7.0 |
 | --- | --- | --- |
-| Quest `name` | In the player view once the quest is active. | Players: the feed line "New quest: name. offer" and the Journal. The referee sees every quest on the Story tab from the start. |
-| Quest `narrative.offer` | Shown to players at activation, and written to the journal. | Players, at activation. |
-| Quest `narrative.speaker` | In the player view with the quest. | Not printed in the "New quest" feed line (bxvtt#108). Name the speaker inside the offer, and set the field too: the lint rule `offer-speaker` fails a quest that has an offer and no speaker. |
+| Quest `name` | In the player view once the quest is active. | Players. In 0.9.0, a quest with an activation prints the feed line "New quest: name. offer" when it starts. The town panel shows the name and the current objective only. The referee sees every quest on the Story tab from the start. |
+| Quest `narrative.offer` | Shown to players at activation, and in the player view while the quest is active. | Players. In 0.9.0, on the Journal's quest card under "From {speaker}", clamped to three lines with a "Read more" button when it is over 180 characters (`journal/Quests.tsx`, `LONG_NARRATIVE = 180`), and in the "New quest" line when the quest has an activation. A quest with no activation is active from the first command and sends no activation event (probe `quest-no-activation`), so its offer is never in the feed: it is only on the card, behind a click. Put the task, the pay, and the main danger in the first 180 characters, and for a quest with no activation repeat the offer in a once-only journal line on first arrival. |
+| Quest `narrative.speaker` | In the player view with the quest. | In 0.9.0, printed as "From {speaker}" above the offer on the quest card, and still not in the "New quest" feed line (bxvtt#108). Don't repeat the speaker in the offer's first sentence, which costs characters of the 180. A speaker that is a common noun reads best lower case: "From the reeve of Wickstead". Set the field: the lint rule `offer-speaker` fails a quest that has an offer and no speaker. |
 | Quest `narrative.completion` | Shown to players at completion. | Players. |
 | Quest `rewards` | Paid by the engine when its own rule completes the quest. Not paid when the referee completes it by hand. | The referee sees them on the Story tab, each with a Give button. |
 | Objective `name` | In the player view while the quest is active, unless the objective is `hidden` and not yet revealed or completed. | Players, in the quest list. |
@@ -102,7 +104,7 @@ Ids are not prose, and some still reach a player's browser.
 
 - Area ids, quest ids, and objective ids are in the player view.
 - A feature's id is in the player view once its cache is emptied.
-- A sprung trap's feed line prints the trap's area id as words, such as "(Trap: cellar stair.)" (bxvtt#100, osrlib-python#322).
+- At 0.7.0 a sprung trap's feed line printed the trap's area id as words (bxvtt#100). At 0.9.0 it prints the area's name, and only once the party has entered the area.
 - A monster's id can reach the referee and some events.
 
 Give every id a name that would be safe to read aloud: `altar_box`, not `false_bottom_with_needle`. The lint rule `machinery` fails the build on an id or a flag key in text players read.
@@ -123,8 +125,11 @@ Several fields are read inside a sentence or a layout that the app builds. Read 
 
 - **Area names.** The feed lowers the first letter and adds "the": "The party enters the collapsed pantry (4)." A name that starts with a key number reads "enters the 4. Collapsed pantry" (bxvtt#99). Put the key number after the name, in brackets. The lint rule `area-name-number` fails the build, and `node tools/dump-text.mjs` prints each area name inside that sentence. A name that is a heading or a verb phrase reads worse still.
 - **Town name.** It follows "returns to" and "Nobody in". A name that starts with "The" reads "returns to The Fort".
-- **Monster display names.** They follow a count or an article: "2 goblins", "a goblin". A capitalised display name that equals the monster's `name` is treated as one named creature and takes no article.
-- **Service lines.** bxvtt splits each line at its first colon into a name and an offer, and matches the whole line to a part of its town screen by keyword: words such as church, healing, or cleric for the temple. Gems, jewel, or buyer for the treasure buyers. Trader, gear, or smith for the outfitter. Bed, inn, or rest for resting. If your lines mention a temple or an outfitter and none matches the treasure buyers, that tab is hidden and the party can't sell a gem. The first matching part wins, in the order temple, treasure, outfitter, rest, so "healing" in a line about an inn makes it a temple.
+- **Monster display names.** They follow a count or an article: "2 goblins", "a goblin". A capitalised display name that equals the monster's `name` is treated as one named creature and takes no article. In 0.9.0 the meeting line is "The party meets {company}, {distance} away.", several groups joined with commas and "and", with whether either side is surprised added (`encounterCompany`, `countedLabel`).
+- **Area descriptions.** In 0.9.0 an area's description travels as the narrative of "The party enters {name}." and prints right after it, so a name and the description's first sentence are read as one run. A player's context names only areas the party has entered (`context.ts`), so an area's name is read on first entry and only afterwards serves as a label.
+- **Features.** A feature with a cell enters the view once light reaches the cell. bxvtt 0.9.0 then lists it on every cell of its area (`app/here.ts`, `partyHere`). A feature with no cell is listed once the party is inside the area.
+- **Monster prose.** The adventure document is referee-only (`apps/server/src/game/routes.ts`), so a bundled monster's `intro` and `abilities` prose never reach a player. A player can still open the built-in catalogue in the compendium. A clue about a monster has to be a sight.
+- **Service lines.** bxvtt 0.9.0 splits each line at its first colon into a name and an offer, and matches the whole line, name and offer, to one part of its town screen by keyword lists tested in the order temple, treasure, outfitter, rest (`features/town/services.ts`, `KEYWORDS`, `ORDER`, `sectionOf`). A word of an earlier list anywhere in the line wins. Temple words include temple, shrine, healing, healer, cure, chapel, church, priest, and cleric, so "The church stores: oil and rope" is a temple line. When the town lists any readable service and none is an outfitter, the app says "Nobody in {town} sells equipment." and the party can buy no light or oil (`townListsService`, `hooks.ts`). The same holds for the temple and the treasure buyers. Name the keeper, not the institution, keep each line to one service's words, and read the lint rule `town-service-section`, which applies the app's lists.
 - **Referee text.** Level guidance and a trigger's `fired` text are one paragraph. Write labelled sentences ("The night watch: ..."), not lists. Only a feature's `referee_notes` keeps line breaks.
 
 ## What follows for an author
@@ -143,7 +148,7 @@ Rules that follow from the tables:
 6. **A journal entry is permanent.** Word it so that it stays true however the event came about, and write none on a trigger that spawns: the spawn is refused while the party is in town, and the entry is still written. The lint rule `journal-and-spawn` fails the build.
 7. **A trigger's own journal entry is written after the entries its consequences cause.** To make two entries read in order, use two triggers on the same event, listed in that order.
 8. **A disguised monster keeps the disguise in `display_name` and `family_id`.** Tell the referee in notes what the players see it as.
-9. **Name a quest's speaker in the offer's first sentence,** in the speaker's voice.
+9. **Set a quest's speaker, and don't repeat it in the offer.** bxvtt 0.9.0 prints "From {speaker}" above the offer (at 0.7.0 it printed no speaker, and this rule said to name the speaker in the first sentence).
 10. **Name an objective so that it can be visible.** Name it by place, not by what waits there.
 
 ## The solo player who holds the referee's panel
@@ -154,6 +159,16 @@ One person can be referee and party at once. bxvtt has a referee lens that hides
 - **Don't make play depend on a referee line.** If the players need a fact to enjoy the site, a journal entry or a feature has to give it to them. Referee text then explains and adds, and nothing breaks when nobody reads it.
 - **Level guidance is on screen from the moment the party arrives.** Put first what the referee must do by hand at that site, then what spans several areas, then background.
 - **Hooks are on the referee's screen in town.** Keep them free of secrets for this reason as well.
+
+## An adventure with no referee
+
+When the owner plays with nobody as referee (`"referee": "none"` in `workspace.json`), there is no second reader.
+
+- Every fact the player needs to play well (the task, a danger, its cause, its cure, how to beat an obstacle, which thing is the goal, how many there are) must be on a player surface: an area or feature description, a journal line, quest text, or a gate's message.
+- Ask of each such fact on which screen it is read, whether that screen is on top without a click, and whether it arrives before the moment it matters. A fact on a quest card behind a click is, for a solo player who plays on, a fact that may never be read. The town panel and the feed are the surfaces that are always read.
+- The usual risk of a clue is reversed. With a referee the risk is a clue that gives a secret away; with none, the larger risk is a fact that arrives late or never.
+- Referee text (notes, guidance, `fired`) is still written, briefly, as a record of what the module says and how the conversion carries it. Nothing may depend on anyone reading it.
+- A hook is read by nobody: put what it says in the adventure's or the town's description.
 
 ## How to check this yourself
 

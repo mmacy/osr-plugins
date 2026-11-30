@@ -19,7 +19,7 @@ Contents:
 - [Check the drawing](#check-the-drawing)
 - [A worked example](#a-worked-example)
 
-The facts about the game in this file were observed at osrlib 2.13.0, bxapi 0.4.0, and bxvtt 0.7.0 on 2026-11-28. Each one is listed in [engine-behaviour.md](engine-behaviour.md) with its upstream issue, and most have a probe. Run `node tools/probe.mjs` before you rely on one at a later version.
+The facts about the game in this file were observed at osrlib 2.13.0, bxapi 0.4.0, and bxvtt 0.7.0 on 2026-11-28, and the table of engine facts below was corrected for osrlib 2.18.0 on 2026-11-29. Each one is listed in [engine-behaviour.md](engine-behaviour.md) with its upstream issue, and most have a probe. Run `node tools/probe.mjs` before you rely on one at a later version.
 
 ## What a level is
 
@@ -240,14 +240,14 @@ Size is not only a matter of the source's measurements. Several things happen fo
 
 | The game does this | So draw it this way |
 | --- | --- |
-| A keyed encounter opens when the party arrives in any cell of the area, and opens again on every step until the monsters are defeated (osrlib-python issue 476). | A keyed encounter with the stance `attacks` can have a room of any size. Any other keyed encounter goes on a one-cell area at the spot where the party meets it, or is brought in by a trigger. The lint rule `reopening-encounter` refuses it elsewhere. |
-| A room trap that springs on entry rolls on every step into or inside its area until it has sprung once. | Put a hazard on a one-cell area of its own, inside the room it belongs to, so that the party can walk the rest of the room and choose. |
+| A keyed encounter opens when the party arrives in any cell of the area. At 2.18.0 it opens again only when the party walks back in from outside, not on a step inside (probe `keyed-reopens`), and while it is open it blocks the way. | A keyed encounter of any stance can have a room of any size. Don't key a creature in the party's way if the party should walk past it. |
+| A room trap that springs on entry rolls on every step into or inside its area until it has sprung once, or, with `resets`, while it is armed. At 2.18.0 a passed search from the next cell finds it. | Put a hazard on a one-cell area of its own, inside the room it belongs to, so that the party can walk the rest of the room and choose. |
 | A feature with no `cell` enters the players' view when the party enters its area. A feature with a `cell` enters it once that cell is lit, which is usually from the doorway. In bxvtt 0.7.0 a feature is then listed anywhere in its area, with or without a `cell`, and stays drawn on the map. | Give a `cell` to what a party would see from outside. Put a thing the party must find or act on in a one-cell area, or one of at most four cells, with a name that says where the party is standing. |
 | A treasure with a `cell` can be taken only from that cell, though its text shows across the area. | Don't give a treasure a `cell` in an area of more than one cell. Where the place matters, give the treasure a one-cell area of its own. The lint rule `cache-cell` checks this. |
 | A search for secret doors tries the four sides of the party's own cell, with one roll for each character for the whole game. | Leave no doubt about which cell adjoins a secret door. Pair it with a referee flag, as [patterns.md](patterns.md) describes. |
 | An undiscovered secret door draws as a wall, and the cell behind it is not on the players' map. | Where the source draws the secret room, use the source's squares. Where you add a hidden space, put it in the thickness of a wall or beyond an outer wall, on a square that the source shows as rock, beside the spot the key names. A hidden cell inside a room draws as a hole, and one in a room's corner draws as a notch. Use the corner only when no rock adjoins the room and the description puts something solid in that corner. Record the cell on the trace sheet and in your list of additions. |
 | Encounter distance is rolled and then capped at the longest straight line of sight from the party's cell (issue 495). | A row of open doorways makes one long sight line, and a monster can be met farther away than its room is wide. A door shortens it. |
-| In an open room, every member of the party can be in the front rank (issue 496). In a corridor one cell wide, two can. A one-cell area counts as one cell wide, wherever it stands. | A choke point protects a weak party. Keep the ones the source draws. Each one-cell area you cut makes a new one: two characters fight side by side there. Don't cut one where the module's fight is in the open, and play the fight when you must. See [engine-behaviour.md](engine-behaviour.md). |
+| In an open room, every member of the party can be in the front rank (issue 496). In a corridor one cell wide, two can. At 2.18.0 a one-cell area inside a room no longer narrows the fight (probe `front-rank-width`). | A choke point protects a weak party. Keep the ones the source draws. See [engine-behaviour.md](engine-behaviour.md). |
 | A cell outside every area has no name and no text. | Make every room, every stretch of path, and every approach an area. Give each unnumbered one a plain name and one or two sentences. The map print lists the cells in no area. |
 | Each cell the party walks is one command. | Count before you polish. See below. |
 

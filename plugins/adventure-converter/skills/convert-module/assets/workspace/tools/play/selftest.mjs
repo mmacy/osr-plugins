@@ -9,15 +9,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ApiError, createClient, describeProblem } from './api.mjs';
 import { battleView, makeView, tinyAdventure } from './fixtures.mjs';
-import { clockParts, drawPlayerMap, edgeState, formatClock, formatClockAfterTurns, nearbyCells, shortestPath } from './geometry.mjs';
-import { evadeNote, exampleBody, nearestNames, typeText } from './help.mjs';
+import { clockParts, drawPlayerMap, edgeState, formatClock, formatClockAfterTurns, nearbyCells, routeOverWalked, shortestPath } from './geometry.mjs';
+import { evadeNote, exampleBody, nearestNames, turnNote, typeText } from './help.mjs';
 import { buildRound, describeDeclarations, OrderError, parseOrder, substituteRefused } from './orders.mjs';
-import { createRenderer, nameIds, namesFromView, plainLines, plainRejection, resolveBxvtt, runBridge } from './feed.mjs';
-import { createRuntime, cutAtMarker, eventFacts } from './runtime.mjs';
-import { buildScene, castersWithNothingMemorized, NEARBY_STEPS, prepareHint, renderScene } from './scene.mjs';
+import { conditionList, createRenderer, nameIds, namesFromView, plainLines, plainRejection, resolveBxvtt, runBridge } from './feed.mjs';
+import { asksReferee, createRuntime, cutAtMarker, eventFacts, triggerAsksReferee } from './runtime.mjs';
+import { buildScene, castersWithNothingMemorized, conditionChanges, effectsLine, hpChanges, mapText, NEARBY_STEPS, planSpells, prepareHint, renderScene } from './scene.mjs';
 import { agentName, openSlot, ownSlots } from './slot.mjs';
-import { findAdventureFile, shouldWarnLight } from './verbs.mjs';
-import { openEncounterMonsters } from './referee.mjs';
+import { earlierLightLines, findAdventureFile, raiseToLevel, shouldWarnLight } from './verbs.mjs';
+import { consequenceText, openEncounterMonsters, partItems } from './referee.mjs';
 import { computeCounts, computeLedger, endingName, formatCounts, formatLedger, occasionCount, occasions } from './stats.mjs';
 import { checkOptions, DEFAULT_URL, parseArgs, resolveServerUrl, run, USAGE, workspaceRoot } from './cli.mjs';
 
@@ -523,6 +523,53 @@ async function logicTests() {
     assert.match(formatLedger([]), /no returns to town yet/);
   });
 
+  await test('the ledger shows coins that a quest or a trigger grants as their own figure, not a referee\'s own grant', () => {
+    const grant = (gp) => ({ event_type: 'item_acquired', origin: 'grant', item_ids: [], coins: { pp: 0, gp, ep: 0, sp: 0, cp: 0 }, coins_gp_value: gp });
+    const e = (n, extra = {}) => ({ n, kind: 'moving', class: 'walk', commandType: 'move_party', site: 'cellar', siteName: 'The Old Cellar', clock: 600 * n, ...extra });
+    const entries = [
+      e(1, { ledgerEvents: [grant(40)] }),
+      e(2, { commandType: 'travel_to_town', ledgerEvents: [{ event_type: 'adventure_xp_award', monster_xp: 10, treasure_xp: 500, share: 100, survivors: ['a'] }, { event_type: 'location_entered', location_kind: 'town' }] }),
+      e(3, { site: 'town', siteName: 'town', kind: 'town', commandType: 'move_party', ledgerEvents: [{ event_type: 'quest_completed', name: 'Clear the cellar' }, grant(300)] }),
+      e(4, { site: 'town', siteName: 'town', kind: 'referee', verb: 'ref do', commands: ['grant_coins'], ledgerEvents: [grant(77)] }),
+    ];
+    const [row] = computeLedger(entries);
+    assert.equal(row.treasureGp, 500);
+    assert.deepEqual(row.quests, ['Clear the cellar'], 'a quest completed in town after the return is in that return\'s row');
+    assert.equal(row.grantedCp, 34000, 'a trigger\'s 40 gp before the return and the quest\'s 300 gp after it, and not the referee\'s 77 gp');
+    assert.match(formatLedger([row]), /500 treasure, 340 granted by a quest or trigger/);
+    assert.ok(!/granted/.test(formatLedger([{ ...row, grantedCp: 0 }])), 'no figure when nothing was granted');
+    const facts = eventFacts({ events: [grant(5), { event_type: 'item_acquired', origin: 'treasure', coins: { gp: 9 }, coins_gp_value: 9 }, { event_type: 'item_acquired', origin: 'purchase', item_ids: ['rope'], coins_gp_value: 0 }], view: battleView() }, battleView(), namesFromView(battleView()));
+    assert.equal(facts.ledgerEvents.length, 1, 'only a grant of coins is kept');
+  });
+
+  await test('ref story --site includes the quests and the counting triggers of the part, and prints an increment with its amount', () => {
+    assert.equal(consequenceText({ command_type: 'increment_flag', key: 'cellar.rats', by: 2 }), 'increment_flag cellar.rats +2');
+    assert.equal(consequenceText({ command_type: 'increment_flag', key: 'cellar.rats' }), 'increment_flag cellar.rats +1');
+    assert.equal(consequenceText({ command_type: 'set_flag', key: 'cellar.lamp', value: 'lit' }), 'set_flag cellar.lamp=lit');
+    assert.equal(consequenceText({ command_type: 'set_trap_state', dungeon_id: 'cellar' }), 'set_trap_state');
+    const trigger = (id, when, consequences = [], conditions = []) => ({ id, when, conditions, consequences, repeatable: false });
+    const adv = {
+      quests: [
+        { id: 'rats', name: 'Clear the rats', objectives: [{ id: 'all', name: 'Kill them', when: { pattern: { pattern_type: 'flag_set', key: 'cellar.rats' }, conditions: [{ condition_type: 'flag_at_least', key: 'cellar.rats', value: 3 }] } }] },
+        { id: 'tower_key', name: 'Find the key', objectives: [] },
+      ],
+      triggers: [
+        trigger('lamp', { pattern_type: 'area_entered', dungeon_id: 'cellar', area_id: 'a' }, [{ command_type: 'set_flag', key: 'cellar.lamp', value: 'lit' }]),
+        trigger('rat_dies', { pattern_type: 'monster_defeated', template_id: 'giant_rat' }, [{ command_type: 'increment_flag', key: 'cellar.rats', by: 1 }]),
+        trigger('rats_3', { pattern_type: 'flag_set', key: 'cellar.rats', value: 3 }),
+        trigger('quest_done', { pattern_type: 'flag_set', key: 'x', value: 1 }, [{ command_type: 'complete_quest', quest_id: 'rats' }]),
+        trigger('tower_gate', { pattern_type: 'area_entered', dungeon_id: 'tower', area_id: 'b' }, [{ command_type: 'set_flag', key: 'tower.gate', value: 'open' }]),
+        trigger('tower_key_found', { pattern_type: 'flag_set', key: 'tower.gate', value: 'open' }, [{ command_type: 'complete_quest', quest_id: 'tower_key' }]),
+      ],
+    };
+    const cellar = partItems(adv, 'cellar');
+    assert.deepEqual(cellar.quests.map((q) => q.id), ['rats']);
+    assert.deepEqual(cellar.triggers.map((t) => t.id), ['lamp', 'rat_dies', 'rats_3', 'quest_done']);
+    const tower = partItems(adv, 'tower');
+    assert.deepEqual(tower.quests.map((q) => q.id), ['tower_key']);
+    assert.deepEqual(tower.triggers.map((t) => t.id), ['tower_gate', 'tower_key_found']);
+  });
+
   await test('log counts follow the measurement names, count referee occasions, and keep refusals apart', () => {
     const entries = [
       entry(1),
@@ -748,6 +795,350 @@ async function logicTests() {
   });
 }
 
+// ---------------------------------------------------------------- the fixes of play round 1
+
+async function fixTests() {
+  // A hall with the party's own walked route along the top (0,0) to (3,0) and a seen-but-never-walked shortcut along the
+  // bottom row: (0,1) to (3,1), open to the top row at both ends and at the middle.
+  const loop = () =>
+    makeView({
+      cells: [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1]],
+      open: ['1,0:west', '2,0:west', '3,0:west', '1,1:west', '2,1:west', '3,1:west', '0,1:north', '3,1:north'],
+      position: [0, 0],
+    });
+
+  await test('go to a cell walks cells the party has walked, and crosses a seen cell only as the last leg', () => {
+    const level = loop().explored[0];
+    const walked = new Set(['0,0', '1,0', '2,0', '3,0']);
+    // The way down the left side and along the bottom row is as short as the walked way. The walked way is taken.
+    const around = routeOverWalked(level, [0, 0], [3, 1], { walked });
+    assert.deepEqual(around.path, ['east', 'east', 'east', 'south']);
+    assert.equal(around.legCells, 1, 'the destination itself is the last leg');
+    // A destination that is walked is reached by walked cells only, though the unwalked row is as short.
+    const back = routeOverWalked(level, [3, 0], [0, 0], { walked });
+    assert.deepEqual(back.path, ['west', 'west', 'west']);
+    assert.equal(back.legCells, 0);
+    // An unwalked destination at the end of a run of unwalked cells is one last leg, however many cells it has.
+    const row = makeView({ cells: [[0, 0], [1, 0], [2, 0], [3, 0]], open: ['1,0:west', '2,0:west', '3,0:west'], position: [0, 0] }).explored[0];
+    const leg = routeOverWalked(row, [0, 0], [3, 0], { walked: new Set(['0,0']) });
+    assert.deepEqual(leg.path, ['east', 'east', 'east']);
+    assert.equal(leg.legCells, 3);
+    // A walked destination that lies beyond an unwalked cell is not reached through it: the first step is onto an unwalked cell, so the party stays.
+    const must = routeOverWalked(row, [0, 0], [3, 0], { walked: new Set(['0,0', '2,0', '3,0']) });
+    assert.deepEqual(must.path, []);
+    assert.deepEqual(must.stop.cell, [1, 0]);
+    // The walk stops before the first unwalked cell when walked cells come first: here (2,0) is the first cell on the way that was not walked.
+    const stops = routeOverWalked(row, [0, 0], [3, 0], { walked: new Set(['0,0', '1,0', '3,0']) });
+    assert.deepEqual(stops.path, ['east']);
+    assert.deepEqual(stops.stop.cell, [2, 0]);
+    // The dungeon's known map holds an unwalked hall that is much shorter; the long walked way is still the one taken.
+    const hall = makeView({
+      cells: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]],
+      open: ['1,0:west', '2,0:west', '0,1:north', '2,1:north', '1,1:west', '2,1:west', '0,2:north', '2,2:north', '1,2:west', '2,2:west'],
+      position: [0, 0],
+    }).explored[0];
+    const detour = routeOverWalked(hall, [0, 0], [2, 0], { walked: new Set(['0,0', '1,0', '2,0', '0,1', '0,2', '1,2', '2,2', '2,1']) });
+    assert.deepEqual(detour.path, ['east', 'east'], 'the short walked way along the top');
+    const longway = routeOverWalked(hall, [2, 2], [0, 0], { walked: new Set(['2,2', '1,2', '0,2', '0,1', '0,0']) });
+    assert.deepEqual(longway.path, ['west', 'west', 'north', 'north'], 'over walked cells though (1,1) and (1,0) are seen and shorter or equal');
+    assert.equal(routeOverWalked(hall, [0, 0], [9, 9], { walked: new Set() }).reason, 'unknown-cell');
+  });
+
+  await test('go through a seen cell that the party never walked is what the old route did; the new one avoids it when a walked way exists', () => {
+    // The walk back to the start after a detour: the walked way is two cells longer than the seen shortcut.
+    const level = makeView({
+      cells: [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]],
+      open: ['1,0:west', '2,0:west', '2,1:north', '2,2:north', '2,2:west', '1,2:west', '0,2:north', '0,1:north'],
+      position: [2, 2],
+    }).explored[0];
+    const walked = new Set(['2,2', '2,1', '2,0', '1,0', '0,0']);
+    assert.deepEqual(shortestPath(level, [0, 2], [0, 0]).path, ['north', 'north'], 'the old route: straight up the unwalked side');
+    const route = routeOverWalked(level, [0, 2], [0, 0], { walked: new Set([...walked, '0,2']) });
+    assert.deepEqual(route.stop.cell, [0, 1], 'the new route stops before the unwalked cell, since no walked way leads on from here');
+    const fromTop = routeOverWalked(level, [2, 2], [0, 0], { walked });
+    assert.deepEqual(fromTop.path, ['north', 'north', 'west', 'west']);
+    assert.equal(fromTop.legCells, 0);
+  });
+
+  await test('map and look draw the same numbers, and .. only on walked cells', () => {
+    const areas = [
+      { id: 'b', name: 'Second seen', description: '', cells: [[2, 0]] },
+      { id: 'a', name: 'First seen', description: '', cells: [[0, 0]] },
+      { id: 'c', name: 'Third seen', description: '', cells: [[4, 0]] },
+    ];
+    const view = makeView({ cells: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], open: ['1,0:west', '2,0:west', '3,0:west', '4,0:west'], areas, position: [1, 0] });
+    const level = view.explored[0];
+    const memory = { areas: { 'fix:1': ['a', 'b'] }, walked: { 'fix:1': ['0,0', '1,0'] } };
+    const text = mapText(view, level, memory);
+    assert.match(text, /01 First seen/);
+    assert.match(text, /02 Second seen/);
+    assert.match(text, /03 Third seen/, 'an area missing from the memory gets the next number, never one already used');
+    assert.match(text, /\|01 @@ 02 :: 03\|/, 'unwalked passage cell is ::');
+    assert.ok(!text.split('Map key')[0].includes('..'), 'no walked passage cell here, so no ..');
+    const withWalked = mapText(view, level, { ...memory, walked: { 'fix:1': ['0,0', '1,0', '3,0'] } });
+    assert.match(withWalked, /02 \.\. 03/);
+    // The same call gives the same text whatever order the view lists the areas in.
+    const shuffled = mapText({ ...view, explored: [{ ...level, areas: [...areas].reverse() }] }, { ...level, areas: [...areas].reverse() }, memory);
+    assert.equal(shuffled, text);
+  });
+
+  await test('prepare fills every slot: a listed spell repeats, a cleric takes the first spell offered, and a filled caster does nothing', () => {
+    const levels = { sleep: 1, charm_person: 1, cure_light_wounds: 1, hold_person: 2 };
+    const mu = { spell_slots: [2, 0, 0], spell_book: ['sleep', 'charm_person'], preparable_spells: ['sleep', 'charm_person'] };
+    assert.deepEqual(planSpells(mu, ['sleep'], levels).ids, ['sleep', 'sleep']);
+    assert.deepEqual(planSpells(mu, ['charm_person', 'sleep'], levels).ids, ['charm_person', 'sleep']);
+    assert.deepEqual(planSpells({ ...mu, spell_slots: [3, 0] }, ['sleep', 'charm_person'], levels).ids, ['sleep', 'charm_person', 'sleep']);
+    const cleric = { spell_slots: [1, 1], spell_book: [], preparable_spells: ['cure_light_wounds', 'hold_person'] };
+    const plan = planSpells(cleric, [], levels);
+    assert.deepEqual(plan.ids, ['cure_light_wounds', 'hold_person']);
+    assert.match(plan.from, /first spell the server offers/);
+    assert.deepEqual(planSpells({ spell_slots: [0, 0], spell_book: ['sleep'], preparable_spells: ['sleep'] }, ['sleep'], levels).ids, []);
+    assert.deepEqual(planSpells({ spell_slots: [1, 1], preparable_spells: ['sleep'] }, [], levels).skipped, [2]);
+    // A listed spell the server doesn't offer at that level is not used.
+    assert.deepEqual(planSpells(cleric, ['sleep'], levels).ids, ['cure_light_wounds', 'hold_person']);
+    const view = makeView({ cells: [[0, 0]], position: [0, 0] });
+    view.party = [{ ...view.party[0], conditions: [], ...mu, spell_slots: [2], memorized_spells: [], needs_sleep_to_prepare: true }];
+    view.spell_levels = levels;
+    assert.match(prepareHint(view).join('\n'), /"selections":\[\{"spell_id":"sleep"\},\{"spell_id":"sleep"\}\]/);
+  });
+
+  await test('raising a character: an award the prime requisite scales down is topped up, one level at a time, and logged as setup', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'play-level-'));
+    try {
+      const store = openSlot(root, 'lv');
+      store.create({ slot: 'lv', sessionId: 's', status: 'active' }, JSON.stringify({ payload: {} }));
+      // A fake server: levels at 1200 and 2400 experience, awards scaled by 80 percent, as for a score of 3 to 5.
+      const thresholds = [0, 1200, 2400, 4800];
+      let xp = 0;
+      let level = 1;
+      const posts = [];
+      const state = () => ({ party: [{ id: 'c1', name: 'Tam', level, xp, xp_next_level: thresholds[level] ?? null, max_hp: 3 + level }] });
+      const client = {
+        async post(path, command) {
+          posts.push(command.amount);
+          const gained = Math.floor(command.amount * 0.8);
+          xp += gained;
+          while (thresholds[level] !== undefined && xp >= thresholds[level]) level += 1;
+          return { accepted: true, events: [{ event_type: 'xp_awarded', award: command.amount, modified_award: gained, level_after: level }], view: state() };
+        },
+        async get() {
+          return state();
+        },
+      };
+      const done = await raiseToLevel({ client }, store, 'sid', state().party[0], 3);
+      assert.equal(done.level, 3);
+      assert.ok(done.awards > 2, 'a short award is followed by another');
+      assert.equal(posts[0], 1200, 'the first award is the whole distance to the next level');
+      assert.ok(posts[1] > 0 && posts[1] < 1200, 'the top-up is the shortfall, scaled up');
+      const setup = store.setup();
+      assert.equal(setup.length, done.awards);
+      assert.ok(setup.every((e) => e.kind === 'setup' && e.character === 'Tam'));
+      assert.equal(store.entries().length, 0, 'setup awards are not commands in the log');
+      // Top level: asking for more than the class has is an error, not a loop.
+      thresholds[3] = undefined;
+      const capped = { party: [{ id: 'c1', name: 'Tam', level: 3, xp: 2400, xp_next_level: null, max_hp: 6 }] };
+      await assert.rejects(raiseToLevel({ client: { post: async () => ({ accepted: true, events: [], view: capped }), get: async () => capped } }, store, 'sid', capped.party[0], 4), /top level/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  await test('the plain feed names a taken valuable, a scroll, and coins the way bxvtt does, and never an id', () => {
+    const view = battleView();
+    const renderer = createRenderer();
+    renderer.learn(view);
+    const event = (extra) => ({ event_type: 'item_acquired', code: 'exploration.item.acquired', visibility: 'player', character_id: 'character-0001', origin: 'treasure', coins: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 }, coins_gp_value: 0, ...extra });
+    const rod = renderer.events({ view, events: [event({ item_ids: ['valuable-0001'], item_names: { 'valuable-0001': 'piece of jewellery' }, valuable_names: { 'valuable-0001': 'Pearl comb' }, valuable_phrases: { 'valuable-0001': 'a silver comb set with river pearls' } })], messages: ['character-0001 acquires valuable-0001.'] });
+    assert.equal(rod[0].text, 'Wren takes a silver comb set with river pearls.');
+    const scroll = renderer.events({ view, events: [event({ character_id: 'character-0003', item_ids: ['magic-item-0001'], item_names: { 'magic-item-0001': 'scroll' } })], messages: ['x'] });
+    assert.equal(scroll[0].text, 'Moss takes a scroll.');
+    const many = renderer.events({ view, events: [event({ item_ids: ['torch', 'torch', 'rope', 'gem-0001'], item_names: { torch: 'torch', rope: 'rope' }, item_names_plural: { torch: 'torches' }, coins: { pp: 0, gp: 17, ep: 0, sp: 1, cp: 0 } })], messages: ['x'] });
+    assert.equal(many[0].text, 'Wren takes 2 torches, a rope, something else, 17 gold pieces, and 1 silver piece.');
+    const bought = renderer.events({ view, events: [event({ origin: 'purchase', item_ids: ['rope'], item_names: { rope: 'rope' } })], messages: ['x'] });
+    assert.equal(bought[0].text, 'Wren buys a rope.');
+    for (const l of [rod, scroll, many, bought]) assert.ok(!/valuable-|magic-item-/.test(l[0].text), l[0].text);
+    const given = renderer.events({ view, events: [{ event_type: 'items_given', code: 'x', visibility: 'player', character_id: 'character-0001', recipient_id: 'character-0002', item_ids: ['valuable-0001'], coins: { pp: 0, gp: 5, ep: 0, sp: 0, cp: 0 }, coins_gp_value: 5 }, { event_type: 'items_dropped', code: 'x', visibility: 'player', character_id: 'character-0002', item_ids: [], coins: { pp: 0, gp: 0, ep: 0, sp: 0, cp: 3 }, coins_gp_value: 0 }], messages: ['x', 'y'] });
+    assert.equal(given[0].text, 'Wren gives a silver comb set with river pearls and 5 gold pieces to Pip.');
+    assert.equal(given[1].text, 'Pip drops 3 copper pieces.');
+    assert.equal(renderer.events({ view, events: [{ event_type: 'something_new', code: 'x', visibility: 'player' }], messages: ['character-0001 hands valuable-0001 to character-0002.'] })[0].text, 'Wren hands a silver comb set with river pearls to Pip.');
+  });
+
+  await test('the plain feed words a sprung trap, a condition gained, and a breath\'s damage the way bxvtt does', () => {
+    const view = battleView();
+    view.explored = [{ dungeon_id: 'fix', level_number: 1, cells: [[0, 0]], edges: {}, areas: [{ id: 'hall', name: 'Entrance hall (2)', cells: [[0, 0]] }], features: [], transitions: [] }];
+    const renderer = createRenderer();
+    renderer.learn(view);
+    const lines = renderer.events({
+      view,
+      events: [
+        { event_type: 'trap', code: 'exploration.trap.sprung', visibility: 'player', trap_ref: 'fix:1:hall', character_id: 'character-0001', feature_id: null },
+        { event_type: 'condition_gained', code: 'effects.condition.gained', visibility: 'player', target_id: 'character-0001', condition: 'diseased' },
+        { event_type: 'condition_gained', code: 'effects.condition.gained', visibility: 'player', target_id: 'character-0002', condition: 'dead' },
+        { event_type: 'saving_throw_rolled', code: 'combat.save.failed', visibility: 'player', target_id: 'character-0003', category: 'breath', roll: 2, modifier: 0, required: 15 },
+        { event_type: 'damage_dealt', code: 'combat.damage.dealt', visibility: 'player', target_id: 'character-0003', attacker_id: 'monster-0004', amount: 8, rolls: [1, 6, 1], keys: ['fire'] },
+        { event_type: 'condition_removed', code: 'effects.condition.removed', visibility: 'player', target_id: 'character-0001', condition: 'diseased' },
+      ],
+      messages: ['A trap springs (fix:1:hall) on character-0001!', 'character-0001 is diseased.', '', '', '', ''],
+    });
+    assert.equal(lines[0].text, 'A trap springs on the party. (Trap: Entrance hall (2).)', 'two members are afflicted in the result that follows');
+    const entered = renderer.events({ view, events: [{ event_type: 'location_entered', code: 'exploration.location.entered', visibility: 'player', location_kind: 'area', location_id: 'hall', dungeon_id: 'fix', level_number: 1, narrative: null }, { event_type: 'location_entered', code: 'exploration.location.entered', visibility: 'player', location_kind: 'area', location_id: 'unseen', dungeon_id: 'fix', level_number: 1, narrative: null }], messages: ['The party enters area hall (level 1).', 'The party enters area unseen (level 1).'] });
+    assert.equal(entered[0].text, 'The party enters Entrance hall (2).');
+    assert.equal(entered[1].text, 'The party enters area unseen (level 1).', 'an area the view does not name keeps the server\'s line');
+    assert.equal(lines[1].text, 'Wren falls ill with disease.');
+    assert.equal(lines[2].text, 'Pip dies.');
+    assert.match(lines[4].text, /^Moss takes 8 damage from wolf \(dice 1, 6, 1; damage type fire\)\.$/);
+    assert.equal(lines[5].text, 'Wren is cured of disease.');
+    // A trap that saves for, hurts, or afflicts several members is on the party, though the event names one member.
+    const save = (id) => ({ event_type: 'saving_throw_rolled', code: 'combat.save.failed', visibility: 'player', target_id: id, category: 'death', roll: 2, modifier: 0, required: 12 });
+    const sprung = { event_type: 'trap', code: 'exploration.trap.sprung', visibility: 'player', trap_ref: 'fix:1:hall', character_id: 'character-0001', feature_id: null };
+    const wide = renderer.events({ view, events: [{ event_type: 'detection_rolled', code: 'x', visibility: 'referee', target_id: 'character-0002' }, sprung, save('character-0001'), { event_type: 'effect_attached', code: 'x', visibility: 'referee', target_ref: 'character-0001' }, save('character-0002'), save('character-0003')], messages: ['', '', '', '', '', ''] });
+    assert.equal(wide[1].text, 'A trap springs on the party. (Trap: Entrance hall (2).)');
+    const single = renderer.events({ view, events: [sprung, save('character-0001'), { event_type: 'damage_dealt', code: 'x', visibility: 'player', target_id: 'character-0001', amount: 3, rolls: [3] }, { event_type: 'attack_rolled', code: 'x', visibility: 'player', attacker_id: 'monster-0004', defender_id: 'character-0002', attack_name: 'bite', roll: 1, modifier: 0, total: 1, required: 9, defender_ac: 5 }, save('character-0002')], messages: ['', '', '', '', ''] });
+    assert.equal(single[0].text, 'A trap springs on Wren. (Trap: Entrance hall (2).)', 'a later event that is not the trap\'s own does not widen it');
+    assert.equal(renderer.events({ view, events: [sprung], messages: [''] })[0].text, 'A trap springs on Wren. (Trap: Entrance hall (2).)', 'a trap with no result events names the member');
+    const treasure = renderer.events({ view, events: [{ event_type: 'trap', code: 'exploration.trap.sprung', visibility: 'player', trap_ref: 'fix:1:hall', character_id: 'character-0001', feature_id: 'chest' }], messages: ['x'] });
+    assert.equal(treasure[0].text, 'A trap springs on Wren.', 'a treasure trap names no area');
+    for (const l of lines) assert.ok(!/character-|fix:1/.test(l.text), l.text);
+  });
+
+  await test('conditions show once with a count, in the party line, the changes, and the effects, and a condition change is not a hit point change', () => {
+    assert.equal(conditionList(['diseased', 'diseased', 'asleep', 'diseased']), 'diseased x3, asleep');
+    const before = battleView();
+    const after = battleView();
+    after.party[0] = { ...after.party[0], conditions: ['diseased', 'diseased'] };
+    assert.deepEqual(hpChanges(before, after), []);
+    assert.deepEqual(conditionChanges(before, after), ['Wren is now diseased x2']);
+    after.party[1] = { ...after.party[1], current_hp: 2 };
+    assert.deepEqual(hpChanges(before, after), ['Pip 5 to 2 hit points (-3) of 5']);
+    after.effects = [
+      { character_id: 'character-0001', kind: 'trap_diseased', remaining_rounds: null },
+      { character_id: 'character-0001', kind: 'trap_diseased', remaining_rounds: null },
+      { character_id: 'character-0002', kind: 'trap_diseased', remaining_rounds: 120 },
+      { character_id: 'character-0001', kind: 'light', remaining_rounds: 60 },
+    ];
+    assert.equal(effectsLine(after), 'Effects: Wren: trap diseased x2; Pip: trap diseased (120 rounds left).');
+    const text = renderScene(buildScene(after, {}), {}).lines.join('\n');
+    assert.match(text, /Wren, Fighter 1: .*diseased x2/);
+    assert.match(text, /Effects: Wren: trap diseased x2; Pip/);
+    assert.ok(!text.includes('{"'), 'no raw JSON');
+    assert.equal(effectsLine({ party: [], effects: [{ kind: 'light', character_id: 'x' }] }), '');
+  });
+
+  await test('battle order lines and the encounter line give the current distance, not the party line\'s', () => {
+    const view = battleView();
+    view.encounter.groups[0].distance_feet = 45;
+    view.encounter.groups[0].member_distance_feet = { 'character-0001': 25, 'character-0002': 5, 'character-0003': 25 };
+    const lines = describeDeclarations(buildRound(['attack g1 close'], view).declarations, view).join('\n');
+    assert.match(lines, /Wren \[character-0001\]: close and attack at group-0001 \(3 goblins, 25 feet\)/);
+    assert.match(lines, /Pip \[character-0002\]: .*\(3 goblins, 5 feet\)/);
+    assert.match(sceneText(view), /group-0001: 3 goblins, 5 feet from the nearest party member \(45 from the party line\)/);
+    view.encounter.groups[0].member_distance_feet = {};
+    assert.match(sceneText(view), /group-0001: 3 goblins, 45 feet away/);
+  });
+
+  await test('help marks turn_undead refused when the game would refuse it for everyone, and names who can turn when some can', () => {
+    const say = (list) => list.map((r) => r.code.split('.').pop().replace(/_/g, ' ')).join(' ');
+    const view = battleView();
+    const mid = { code: 'encounter.turning.mid_pursuit', params: {} };
+    view.encounter.turn_undead_rejections = { 'character-0001': [mid], 'character-0002': [mid], 'character-0003': [mid] };
+    assert.equal(turnNote(view, say), '  [refused now: mid pursuit]');
+    view.encounter.turn_undead_rejections = { 'character-0001': [{ code: 'magic.turning.not_a_turner', params: {} }], 'character-0002': [{ code: 'magic.turning.not_a_turner', params: {} }], 'character-0003': [] };
+    assert.equal(turnNote(view, say), '  [can turn now: Moss; refused for the rest: not a turner]');
+    view.encounter.turn_undead_rejections = { 'character-0003': [] };
+    assert.equal(turnNote(view, say), '');
+    assert.equal(turnNote({ encounter: {} }, say), '');
+  });
+
+  await test('after a trigger, the feed says how many lines ask a referee to act, and says there is nothing to do when none does', () => {
+    assert.equal(triggerAsksReferee('When the party enters the hall, the game sets the flag to open and the players read the new journal line.'), false);
+    assert.equal(triggerAsksReferee('Each time a candle in the vestry, the bell loft, or the cellar is lit, the game adds one to chapel.candles.'), false);
+    assert.equal(triggerAsksReferee('When the party first defeats a scarecrow, the players read that the straw blows away north. This conversion\'s clue that the scarecrows share one maker.'), false);
+    assert.equal(triggerAsksReferee('When the hound reaches the party, set the flag H to comes. The game rolls its reaction.'), true);
+    assert.equal(triggerAsksReferee('When the party hears the voice, describe it, then wait for their answer.'), true);
+    assert.equal(triggerAsksReferee('When you set the flag X to wolves-return, the players first read that the pack is coming.'), false);
+    assert.equal(triggerAsksReferee('To bring the pack home while the party is at the mill, set the flag X to wolves-return.'), true);
+    assert.equal(triggerAsksReferee(''), false);
+    assert.equal(asksReferee({ event_type: 'flag_set' }), false);
+    assert.equal(asksReferee({ event_type: 'trigger_fired', narrative: 'When X, the game sets Y.' }), false);
+    assert.equal(asksReferee({ event_type: 'trigger_fired', narrative: 'When X, start the fight.' }), true);
+    assert.equal(asksReferee({ event_type: 'something_the_tool_does_not_know' }), false, 'a line the game writes about its own work asks nothing, whatever its type');
+    assert.equal(asksReferee({ event_type: 'targets_selected', narrative: 'Set the flag.' }), false, 'only a trigger carries text an author wrote');
+    const root = mkdtempSync(join(tmpdir(), 'play-cue-'));
+    try {
+      const store = openSlot(root, 'cue');
+      store.create({ slot: 'cue', sessionId: 's', status: 'active' }, JSON.stringify({ payload: {} }));
+      const lines = [];
+      const rt = createRuntime({ client: {}, renderer: createRenderer(), out: (l) => lines.push(l) }, store, { sessionId: 's' });
+      const fired = (narrative) => ({ event_type: 'trigger_fired', code: 'session.trigger.fired', visibility: 'referee', trigger_id: 't', narrative });
+      const player = { event_type: 'journal_entry_added', code: 'session.journal.added', visibility: 'player', text: 'Something.' };
+      rt.printFeed({ outcome: { events: [player, fired('When X, the game adds one to a count.'), { event_type: 'flag_set', code: 'f', visibility: 'referee' }], messages: [], view: battleView() }, before: battleView() });
+      const cue = lines.find((l) => /referee's screen only/.test(l));
+      assert.match(cue, /2 new lines on the referee's screen only: nothing for a referee to do\./);
+      assert.ok(!/ref log/.test(cue), cue);
+      lines.length = 0;
+      // A round with a sleep spell: the game's own targeting line is no request, and is not even counted as a line to read.
+      rt.printFeed({ outcome: { events: [player, { event_type: 'targets_selected', code: 'combat.targets.selected', visibility: 'referee' }, { event_type: 'effect_attached', code: 'e', visibility: 'referee' }], messages: [], view: battleView() }, before: battleView() });
+      assert.ok(!lines.some((l) => /referee's screen/.test(l)), lines.join('\n'));
+      lines.length = 0;
+      rt.printFeed({ outcome: { events: [player, fired('When X, set the flag Y to z.'), fired('When X, the game sets Q.')], messages: [], view: battleView() }, before: battleView() });
+      assert.match(lines.find((l) => /referee's screen only/.test(l)), /2 new lines on the referee's screen only; 1 asks the referee to do something\. Read them under the referee's hat with: ref log --prompts/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  await test('light --force says what became of the light that was burning', () => {
+    const before = { party: [{ id: 'a', name: 'Brenna' }], effects: [{ character_id: 'a', kind: 'light', remaining_rounds: 300 }] };
+    const burning = { party: before.party, effects: [{ character_id: 'a', kind: 'light', remaining_rounds: 299 }, { character_id: 'b', kind: 'light', remaining_rounds: 359 }] };
+    assert.match(earlierLightLines(before, burning)[0], /The light Brenna already carried still burns \(4 turns left\), so two lights burn together/);
+    assert.match(earlierLightLines(before, { party: before.party, effects: [{ character_id: 'b', kind: 'light', remaining_rounds: 360 }] })[0], /Brenna already carried is no longer burning/);
+    assert.deepEqual(earlierLightLines({ party: [], effects: [] }, burning), []);
+  });
+
+  await test('go reopens only a shut door the party has opened or walked through, from what the slot remembers', async () => {
+    // The route: a door the party has opened is part of it, and one it never opened is crossed only when nothing else leads on.
+    const view = makeView({ cells: [[0, 0], [1, 0], [2, 0]], doors: [['1,0:west', false], ['2,0:west', false]], open: [], position: [0, 0] });
+    const level = view.explored[0];
+    const walked = new Set(['0,0']);
+    const known = (x, y, d) => x === 0 && y === 0 && d === 'east';
+    const stopAt = routeOverWalked(level, [0, 0], [2, 0], { walked, throughDoors: known });
+    assert.equal(stopAt.reason, 'closed-door', 'a never-opened door is not on the route, so the only way on is reported as a closed door');
+    const all = routeOverWalked(level, [0, 0], [2, 0], { walked, throughDoors: true });
+    assert.deepEqual(all.path, ['east', 'east'], 'the fallback plans through it, and the walk stops there');
+    const knownBoth = routeOverWalked(level, [0, 0], [2, 0], { walked, throughDoors: () => true });
+    assert.deepEqual(knownBoth.path, ['east', 'east']);
+    // What the slot remembers: an opened or forced door in the events, an open door a step went through, and a slot kept before this from its log.
+    const root = mkdtempSync(join(tmpdir(), 'play-doors-'));
+    try {
+      const store = openSlot(root, 'doors');
+      store.create({ slot: 'doors', sessionId: 's', status: 'active' }, JSON.stringify({ payload: {} }));
+      store.append({ kind: 'acting', commandType: 'open_door', command: { command_type: 'open_door', direction: 'north' }, site: 'fix', level: 1, position: [4, 4] });
+      store.append({ kind: 'referee', commandType: 'open_door', verb: 'ref do', commands: ['set_door_state'], site: 'fix', level: 1, position: [9, 9] });
+      const rt = createRuntime({ client: {}, renderer: createRenderer(), out: () => {} }, store, { sessionId: 's' });
+      assert.deepEqual(rt.openedDoors(), { 'fix:1': ['4,4:north'] }, 'a slot with no door memory starts from the open_door commands in its log, not a referee\'s');
+      const before = makeView({ cells: [[0, 0], [1, 0], [2, 0]], doors: [['1,0:west', true]], position: [0, 0] });
+      const after = makeView({ cells: [[0, 0], [1, 0], [2, 0]], doors: [['1,0:west', true]], position: [1, 0] });
+      rt.noteDoors({ command_type: 'move_party', direction: 'east' }, before, { events: [], view: after });
+      rt.noteDoors({ command_type: 'open_door', direction: 'east' }, makeView({ cells: [[0, 0]], position: [0, 0] }), { events: [{ event_type: 'door', code: 'exploration.door.opened', x: 6, y: 2, direction: 'south' }], view: after });
+      rt.noteDoors({ command_type: 'force_door', direction: 'east' }, before, { events: [{ event_type: 'door', code: 'exploration.door.stuck', x: 7, y: 7, direction: 'east' }], view: after });
+      const doors = store.memory().doors['fix:1'];
+      assert.ok(doors.includes('4,4:north'), 'from the log');
+      assert.ok(doors.includes('1,0:west'), 'an open door the party walked through');
+      assert.ok(doors.includes('6,3:north'), 'a door the party opened, as the edge key of the cell on its other side');
+      assert.ok(!doors.includes('7,7:east') && !doors.includes('8,7:west'), 'a door that stayed stuck is not an opened one');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  await test('--near is a ref view option and no other verb takes it', () => {
+    checkOptions({ near: true }, 'ref', 'view');
+    assert.throws(() => checkOptions({ near: true }, 'ref', 'log'), /--near has no effect on ref log/);
+    assert.throws(() => checkOptions({ near: true }, 'look'), /--near has no effect on look/);
+    assert.equal(parseArgs(['x', 'ref', 'view', '--near']).options.near, true);
+  });
+}
+
 // ---------------------------------------------------------------- bxvtt text
 
 async function bxvttTests(options) {
@@ -807,7 +1198,36 @@ async function onlineTest(options) {
     const bad = JSON.stringify([{ name: 'Cass', class_id: 'magic_user', seed: 1 }]);
     await assert.rejects(play('bad', 'new', bad, '1'), /Could not create Cass[\s\S]*spell/);
   });
+  const leveled = JSON.stringify([
+    { name: 'Wren', class_id: 'fighter', level: 3, purchases: ['sword'], equip: ['sword'], seed: 7 },
+    { name: 'Moss', class_id: 'cleric', level: 2, purchases: ['torch'], seed: 11 },
+    { name: 'Tam', class_id: 'thief', level: 2, purchases: ['torch'], seed: 131 },
+  ]);
+  await test('online: a level in the party file is checked, shown by --dry-run, and an impossible one is refused', async () => {
+    const text = await play('dry', 'new', leveled, '4', '--dry-run');
+    assert.match(text, /would raise Wren to level 3 after the game starts/);
+    assert.match(text, /would raise Moss to level 2/);
+    await assert.rejects(play('dry', 'new', JSON.stringify([{ name: 'Wren', class_id: 'fighter', level: 99, seed: 7 }]), '4'), /level 99 is above the top level/);
+    await assert.rejects(play('dry', 'new', JSON.stringify([{ name: 'Wren', class_id: 'fighter', level: 'two', seed: 7 }]), '4'), /"level" must be a whole number/);
+  });
   try {
+    await test('online: new with a level raises each character with setup awards, shows level and hit points, and counts none of it as play', async () => {
+      const text = await play('online-level', 'new', leveled, '4');
+      assert.match(text, /Setup: Wren is level 3 with \d+ hit points, raised with \d+ referee experience awards?/);
+      assert.match(text, /Setup: Moss is level 2/);
+      assert.match(text, /Wren, Fighter 3: \d+\/\d+ hp/);
+      assert.match(text, /Moss, Cleric 2: /);
+      const log = await play('online-level', 'log');
+      assert.match(log, /Setup before play, not counted as commands or referee occasions: Wren raise-level/);
+      assert.match(log, /0 accepted player commands, 0 referee occasions/);
+      const counts = await play('online-level', 'log', '--counts');
+      assert.match(counts, /Setup before play, not counted/);
+      const json = JSON.parse(await play('online-level', 'log', '--json'));
+      assert.ok(json.setup.length >= 3 && json.entries.length === 0);
+      assert.match(await play('online-level', 'sheet', 'Wren'), /Fighter 3 /);
+      await assert.rejects(play('online-level', 'ref', 'recruit', JSON.stringify({ name: 'Bo', class_id: 'fighter', level: 3, seed: 5 })), /"level" is a field of the party file for new/);
+      assert.match(await play('online-level', 'end'), /Deleted the game/);
+    });
     await test('online: new starts a game, prints versions and a hash, and the town lists travel with the arrival hour', async () => {
       const text = await play(name, 'new', party, '4');
       assert.match(text, new RegExp(`bxapi ${meta.api_version}, engine ${meta.engine_version}`));
@@ -825,7 +1245,7 @@ async function onlineTest(options) {
       assert.match(text, /The game clock reads Day 1, 09:00\./);
       assert.match(text, /The Old Cellar \[dungeon_id cellar\]: 2 turns; if the party left now it would arrive Day 1, 09:20/);
       const again = await play(name, 'prepare');
-      assert.match(again, /already has the spells the party file lists/);
+      assert.match(again, /already has every slot filled as prepare would fill it/);
       const sheet = await play(name, 'sheet', 'Pip');
       assert.match(sheet, /memorized \["sleep"\]/);
     });
@@ -864,6 +1284,12 @@ async function onlineTest(options) {
       await assert.rejects(beyond, /not a cell the party has seen/);
       const opened = await play(name, 'do', '{"command_type":"open_door","direction":"west"}');
       assert.match(opened, /REFUSED|Exits:/);
+    });
+    await test('online: go stops at a shut door the party has never opened and says how to open it, and --stop-at-doors stops at every shut door', async () => {
+      const stays = await play(name, 'go', 'e');
+      assert.match(stays, /The party stays where it is: the door east of \(1, 1\) has never been opened by the party, so go doesn't open it\. To pass: listen at it .*open_door/);
+      assert.match(await play(name, 'go', 'e', '--stop-at-doors'), /the door east of \(1, 1\) is shut \(--stop-at-doors\)/);
+      assert.match(await play(name, 'look'), /at \(1, 1\)/, 'the party did not move');
     });
     await test('online: the door is east of the corridor cell; open it and the room appears', async () => {
       const opened = await play(name, 'do', '{"command_type":"open_door","direction":"east"}');
@@ -908,9 +1334,12 @@ async function onlineTest(options) {
     });
     await test('online: ref view shows the key of the one-cell area beside the room, --cell shows it from anywhere, and --prompts leaves out the dice', async () => {
       const view = await play(name, 'ref', 'view');
-      assert.match(view, /Next to the party \(1 north\), a feature on the map:/);
-      assert.match(view, /Invented prompt: when the party searches the altar/);
-      assert.match(view, /AREA nook/);
+      assert.ok(!/AREA nook|Invented prompt: when the party searches the altar/.test(view), 'the next area\'s key is not shown without --near');
+      assert.match(view, /1 feature is marked on the map within one step of the party, outside its area \(\(2, 0\)\)/);
+      const near = await play(name, 'ref', 'view', '--near');
+      assert.match(near, /Next to the party \(1 north\), a feature on the map:/);
+      assert.match(near, /Invented prompt: when the party searches the altar/);
+      assert.match(near, /AREA nook/);
       const cell = await play(name, 'ref', 'view', '--cell', '2,0');
       assert.match(cell, /The key for \(2, 0\) on The Old Cellar, level 1:/);
       assert.match(cell, /Invented prompt/);
@@ -1001,7 +1430,7 @@ async function onlineTest(options) {
       assert.match(await play(name, 'log'), /status ended/);
     });
   } finally {
-    for (const slot of [name, 'online-fork']) {
+    for (const slot of [name, 'online-fork', 'online-level']) {
       try {
         await run(['slot-cleanup'.length ? slot : slot, 'end', ...common], () => {});
       } catch {
@@ -1014,10 +1443,19 @@ async function onlineTest(options) {
 
 export async function selfTest(options = {}) {
   console.log('play tool self-test');
-  await sceneTests();
-  await logicTests();
-  await bxvttTests(options);
-  await onlineTest(options);
+  // The tests use slot names of their own, such as online-test. A caller's $PLAY_AGENT would make
+  // the tool refuse them, so it is set aside for the run and put back afterwards.
+  const callerAgent = process.env.PLAY_AGENT;
+  delete process.env.PLAY_AGENT;
+  try {
+    await sceneTests();
+    await logicTests();
+    await fixTests();
+    await bxvttTests(options);
+    await onlineTest(options);
+  } finally {
+    if (callerAgent !== undefined) process.env.PLAY_AGENT = callerAgent;
+  }
   console.log(`\n${results.ok} passed, ${results.failed} failed, ${results.skipped} skipped.`);
   if (failures.length) console.log(`Failed: ${failures.join('; ')}`);
   return results.failed ? 1 : 0;

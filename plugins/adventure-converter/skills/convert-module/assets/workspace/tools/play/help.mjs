@@ -64,6 +64,24 @@ export function evadeNote(view, say) {
   return `  [refused now for drop ${refused.map(([k]) => k).join(', ')}: ${say(refused[0][1])}]`;
 }
 
+/**
+ * When the game would refuse a turning by everyone now, say so and why, from the encounter's own `turn_undead_rejections`
+ * (the same view field `evade_rejections` is for evade). While a pursuit runs the session refuses it for every member. When
+ * only some members can turn, the line names them, so a refusal for the rest is not a surprise.
+ */
+export function turnNote(view, say) {
+  const entries = Object.entries(view.encounter?.turn_undead_rejections ?? {});
+  const refused = entries.filter(([, list]) => list.length);
+  if (!refused.length) return '';
+  const names = new Map((view.party ?? []).map((m) => [m.id, m.name]));
+  if (refused.length === entries.length) {
+    const reasons = [...new Set(refused.map(([, list]) => say(list)))];
+    return `  [refused now: ${reasons.join('; ')}]`;
+  }
+  const can = entries.filter(([, list]) => !list.length).map(([id]) => names.get(id) ?? id);
+  return `  [can turn now: ${can.join(', ')}; refused for the rest: ${say(refused[0][1])}]`;
+}
+
 /** The names nearest to a mistyped one: names that contain it or that it contains first, then the closest by edit distance. */
 export function nearestNames(name, names, count = 4) {
   const t = String(name).toLowerCase();
@@ -108,6 +126,7 @@ export function createHelp(client) {
         const rows = fieldRows(d.json_schema);
         let line = `  ${c.command_type}: ${rows.length ? rows.map((r) => `${r.name}${r.required ? '*' : ''} (${r.type.length > 70 ? r.type.slice(0, 67) + '...' : r.type})`).join(', ') : 'no fields'}`;
         if (c.command_type === 'evade') line += evadeNote(view, say);
+        if (c.command_type === 'turn_undead') line += turnNote(view, say);
         out.push(line);
       }
       const referee = legal.commands.filter((c) => c.kind !== 'play').map((c) => c.command_type);

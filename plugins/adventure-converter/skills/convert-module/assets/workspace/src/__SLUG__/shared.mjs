@@ -15,11 +15,23 @@ export * from '../../tools/lib.mjs';
 // This run's settings
 // ---------------------------------------------------------------------------------------------
 
+// Whether anyone runs the adventure as referee. "referee": "none" in workspace.json (written by
+// init-workspace.mjs --no-referee, after the lead's ruling at intake) means one person plays the
+// party and never opens the referee's panel. Then every flag value is set by the game, the
+// scenario flag included, nothing is exported in `instructions`, a SCENARIOS entry with
+// `start: true` gives a quest that is active from the first command, and campaign.mjs offers no
+// referee's guide. The lint rule no-referee and the checker hold the adventure to it.
+const workspaceFile = new URL('../../workspace.json', import.meta.url);
+export const NO_REFEREE = existsSync(workspaceFile) && JSON.parse(readFileSync(workspaceFile, 'utf8')).referee === 'none';
+
 // Each dungeon that has a scenario quest: its id, the value of the scenario flag that starts the
 // quest, the dungeon's name as a referee reads it in a sentence, and the site file that builds it.
 // No value has an underscore. Add a line when a part is given a scenario quest, before its site
 // exists: an entry whose `site` is not in SITES (index.mjs) is left out of the adventure and its
 // flag lists until that site joins. Read a value with scenarioValue(dungeonId).
+// `start: true` marks the one scenario the party is offered at the start of play: campaign.mjs
+// starts it with a referee present, and with no referee its quest has no activation and is active
+// from the first command (scenarioOffered returns null for it).
 // The first line belongs to the example site. Leave it: sites/example.mjs stays in the workspace
 // as the model builders copy, and it goes on building alone with `--site example`.
 export const SCENARIOS = {
@@ -407,7 +419,8 @@ export function hold(key, piles) {
   return stated(out);
 }
 
-const scaled = (amount) => (TREASURE_FACTOR === 1 ? amount : Math.max(1, Math.round(amount * TREASURE_FACTOR)));
+// An amount of 0 stays 0. A positive amount never scales below 1.
+const scaled = (amount) => (TREASURE_FACTOR === 1 || !(amount > 0) ? amount : Math.max(1, Math.round(amount * TREASURE_FACTOR)));
 
 // Coins in an amount the module states: stated({ gp: 40, sp: 120 }). Use it for a cache's `coins`
 // in place of a bare object, so that the treasure factor applies.
@@ -563,14 +576,22 @@ export const setFlag = (keyOrFlag, value) =>
   typeof keyOrFlag === 'string' ? { command_type: 'set_flag', source: null, key: keyOrFlag, value } : keyOrFlag.set(value);
 
 // Bring monsters in: spawn('mill_guard', 2, 60) or spawn('mill_moth', '1d4'). The game rolls their
-// reaction, drops the spawn when the party is in town, and can't give them a stance.
-export const spawn = (template_id, count, distance_feet = 30) => ({
+// reaction unless you give a stance. At osrlib 2.18.0 a spawn takes `stance`, `aware` (the
+// monsters can't be surprised), `party_aware` (the party can't be), and `stance_fixed` (a parley
+// changes nothing): spawn('mill_guard', 2, 60, { stance: 'hostile', stance_fixed: true }). A spawn
+// on a trigger that fires in town is dropped with a note, and the trigger's other consequences still
+// run (probe town-events).
+export const spawn = (template_id, count, distance_feet = 30, { stance, aware, party_aware, stance_fixed } = {}) => ({
   command_type: 'spawn_monsters',
   source: null,
   template_id,
   count_dice: typeof count === 'number' ? null : count,
   count_fixed: typeof count === 'number' ? count : null,
   distance_feet,
+  ...(stance === undefined ? {} : { stance }),
+  ...(aware === undefined ? {} : { aware }),
+  ...(party_aware === undefined ? {} : { party_aware }),
+  ...(stance_fixed === undefined ? {} : { stance_fixed }),
 });
 
 // A character is a selector: '@first', '@party', or '@carrier' (whoever carries the item).
@@ -629,13 +650,91 @@ export const placeParty = (dungeon_id, level_number, position, facing = 'north')
 });
 export const advanceTime = (n, unit = 'turn') => ({ command_type: 'advance_time', source: null, n, unit });
 // End the open encounter. `resolve_area` true marks the area's keyed encounter as dealt with. With
-// false, the keyed encounter opens again on the party's next step inside the area.
+// false, the keyed encounter opens again when the party next walks into the area from outside (osrlib
+// 2.18.0; at 2.13.0 it opened again on any step inside). end_encounter needs an open encounter: to
+// clear an area the party hasn't met yet, use resolveArea.
 export const endEncounter = (outcome = 'departed', resolve_area = false) => ({
   command_type: 'end_encounter',
   source: null,
   outcome,
   resolve_area,
 });
+
+// Consequences the format gained after osrlib 2.13.0 (seen at 2.18.0). A trigger or a quest can carry
+// each of them, and a referee can send each as a command.
+// Arm, disarm, or spring a room trap (name its area) or a treasure trap (name its cache). 'sprung'
+// only sets the state: the trap's effect doesn't happen and no trap event is sent.
+export const setTrapState = (dungeon_id, level_number, { area = null, feature = null }, state) => ({
+  command_type: 'set_trap_state',
+  source: null,
+  dungeon_id,
+  level_number,
+  area_id: area,
+  feature_id: feature,
+  state,
+});
+// Show a hidden cache (a feature with hidden: true) to the players, or hide it again.
+export const setHiddenState = (dungeon_id, level_number, feature_id, found = true) => ({
+  command_type: 'set_hidden_state',
+  source: null,
+  dungeon_id,
+  level_number,
+  feature_id,
+  x: null,
+  y: null,
+  side: null,
+  found,
+});
+// Clear a keyed area of its monsters for good, met or not, with no encounter open.
+export const resolveArea = (dungeon_id, level_number, area_id) => ({ command_type: 'resolve_area', source: null, dungeon_id, level_number, area_id });
+
+// A flag that holds a count, moved on by increment_flag and tested with flag_at_least:
+//   const CANDLES = countFlag('chapel.candles', 4, { meaning: (n) => `${n} candles are lit.`, when: 'a candle is lit' });
+//   CANDLES.increment()       an increment_flag consequence
+//   CANDLES.atLeast(4)        a flag_at_least condition (CANDLES.below(4) is its negation)
+//   CANDLES.whenReaches(2)    a flag_set pattern that matches the write of the count 2
+//   CANDLES.whenSet()         a flag_set pattern that matches any write
+//   CANDLES.is(3)             a flag_equals condition on one count
+// Its exported values are the counts 1 to `max`, each set by the game, so the flag lists and the
+// lint know every count the adventure can reach. A flag never written reads as no value, so test
+// "none yet" with below(1). It moves only by increment(): set() throws.
+export function countFlag(key, max, { meaning, when = '', owner = null } = {}) {
+  const values = Object.fromEntries(
+    Array.from({ length: max }, (_, n) => [String(n + 1), { setBy: 'game', meaning: meaning(n + 1), when, group: `1 to ${max}` }]),
+  );
+  const base = flag(key, values, { owner });
+  const checked = (n) => {
+    if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`count flag ${key} counts from 1 to ${max}, not ${n}`);
+    return n;
+  };
+  return {
+    ...base,
+    max,
+    increment: (by = 1) => ({ command_type: 'increment_flag', source: null, key, by }),
+    atLeast: (n) => ({ condition_type: 'flag_at_least', key, value: checked(n), negate: false }),
+    below: (n) => ({ condition_type: 'flag_at_least', key, value: checked(n), negate: true }),
+    whenReaches: (n) => ({ pattern_type: 'flag_set', key, value: checked(n) }),
+    // With no argument: any write of the count. With a number: the write that makes it that number,
+    // which is what flagSet(flag, n) and onFlag(id, flag, n) ask for.
+    whenSet: (n = null) => ({ pattern_type: 'flag_set', key, value: n === null || n === undefined ? null : checked(n) }),
+    set: () => {
+      throw new Error(`count flag ${key} moves only by increment()`);
+    },
+    is: (n) => ({ condition_type: 'flag_equals', key, value: checked(n) }),
+    toString: () => key,
+    toJSON: () => key,
+  };
+}
+
+// A condition that holds while another doesn't: not(flagEquals(...)). Every condition type takes
+// `negate` at osrlib 2.18.0 (flag_equals, flag_at_least, has_item, effect_active). A flag that was
+// never written equals no value, so not(FLAG.is('x')) holds for it.
+export function not(condition) {
+  if (!['flag_equals', 'flag_at_least', 'has_item', 'effect_active'].includes(condition.condition_type)) {
+    throw new Error(`not(): the format can negate flag_equals, flag_at_least, has_item, and effect_active, not ${condition.condition_type}`);
+  }
+  return { ...condition, negate: !condition.negate };
+}
 
 // ---------------------------------------------------------------------------------------------
 // Triggers, prompts, and objectives
@@ -724,10 +823,13 @@ export function creatureByTrigger({ id, flag: f, home, gone, dungeon, level, are
 }
 
 // ---------------------------------------------------------------------------------------------
-// A hidden space. A treasure cache in a room is not hidden: the players see it listed and empty it
-// with one command. To hide a thing, give it a one-cell area of its own outside the room's drawn
-// outline, close the area with secret doors, and add a flag the referee sets when the party
-// searches the right place, because the game's own search is one roll for each character.
+// A hidden space. A treasure cache in a room is not hidden unless it says so: the players see it
+// listed and empty it with one command. From osrlib 2.18.0 the plain way to hide a cache is
+// feature({ kind: 'treasure_cache', hidden: true, cell: [x, y], ... }): the game leaves it out of
+// the players' view until a search for secret doors on its cell finds it, or a setHiddenState
+// consequence shows it (probe hidden-cache-search). Use hiddenSpace only when the module hides a
+// space and not a thing: give it a one-cell area of its own outside the room's drawn outline, close
+// the area with secret doors, and add a flag that reveals them.
 //
 //   const crates = hiddenSpace(level, {
 //     symbol: 'h',                                  the mask symbol of the hidden cell
@@ -831,9 +933,10 @@ export const FLAGS = {
       Object.keys(SCENARIOS).map((dungeonId) => [
         scenarioValue(dungeonId),
         {
-          setBy: 'either',
+          // With no referee only the game sets it: the site's arrival trigger.
+          setBy: NO_REFEREE ? 'game' : 'either',
           meaning: `The scenario quest of ${scenarioName(dungeonId)} starts, and the players read the patron's offer.`,
-          when: 'a patron offers the work in town, or the party first arrives at the site unasked',
+          when: NO_REFEREE ? 'the party first arrives at the site' : 'a patron offers the work in town, or the party first arrives at the site unasked',
           once: true,
           site: typeof SCENARIOS[dungeonId] === 'object' ? (SCENARIOS[dungeonId].site ?? null) : null,
         },
@@ -859,8 +962,19 @@ export function scenarioName(dungeonId) {
   return typeof entry === 'object' && entry?.name ? entry.name : String(dungeonId).replace(/_/g, ' ');
 }
 
-// The activation clause of a site's scenario quest.
-export const scenarioOffered = (dungeonId) => clause(FLAGS.scenario.whenSet(scenarioValue(dungeonId)));
+// The activation clause of a site's scenario quest. With no referee, the `start` scenario's quest
+// has none: it is active from the first command, with no activation event, so its offer is read on
+// the app's quest card (and in bxvtt 0.9.0 nowhere in the feed). Repeat the offer in a once-only
+// journal line when the party first arrives (campaign.mjs has one).
+export const scenarioOffered = (dungeonId) =>
+  NO_REFEREE && SCENARIOS[dungeonId]?.start ? null : clause(FLAGS.scenario.whenSet(scenarioValue(dungeonId)));
+
+// The scenario the party is offered at the start of play: the entry with `start: true`, else the
+// first entry whose site is in the adventure, as campaign.mjs reads it. Null when there is none.
+export function startScenario(inAdventure = () => true) {
+  const ids = Object.keys(SCENARIOS).filter(inAdventure);
+  return ids.find((id) => SCENARIOS[id]?.start) ?? ids[0] ?? null;
+}
 
 // A once-only trigger that offers the scenario when the party first arrives at the site. Setting
 // the flag a second time does nothing to a quest that is already active.

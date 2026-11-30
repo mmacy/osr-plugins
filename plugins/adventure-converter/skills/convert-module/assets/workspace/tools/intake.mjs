@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Turn the module's PDF into text and page images under ref/.
+// Turn the module's PDF, or an image of a one-page module, into text and page images under ref/.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -33,6 +33,13 @@ number, counted from 1:
 
 Run again with no --pages, it writes everything again and replaces every page image.
 It needs pdftotext, pdftoppm, and pdfinfo, which come together in poppler.
+
+A module that is one image (.png, .jpg, .jpeg, .webp, .gif, .tif, .tiff) in place of a PDF is taken
+as one page: the image becomes ref/pages/page-1.png (converted with sips, magick, or dwebp when it
+isn't a PNG), and ref/module-text.txt holds the page marker and nothing else, because an image has
+no text layer. Transcribe the page into it by hand, under the marker. emphasis.txt and
+formatting-cues.txt say that nothing could be found, so note emphasis from the image yourself.
+--pages and --dpi don't apply. crop.mjs cuts from the image, and enlarges a crop with --dpi.
 `;
 
 const INSTALL = 'Install poppler: `brew install poppler` on macOS, `sudo apt-get install poppler-utils` on Debian or Ubuntu, `sudo dnf install poppler-utils` on Fedora.';
@@ -40,9 +47,79 @@ const INSTALL = 'Install poppler: `brew install poppler` on macOS, `sudo apt-get
 const { options, args } = cli(USAGE, { pages: 'value', dpi: 'value' });
 const sourceFile = at('ref', 'source.json');
 const previous = existsSync(sourceFile) ? JSON.parse(readFileSync(sourceFile, 'utf8')) : {};
-const pdf = args[0] ? resolve(args[0]) : (previous.pdf ?? workspace().pdf);
+const pdf = args[0] ? resolve(args[0]) : (previous.pdf ?? previous.image ?? workspace().pdf);
 if (!pdf) fail('give the path to the module\'s PDF: node tools/intake.mjs <pdf>. No earlier intake and no --pdf at init-workspace recorded one.');
-if (!existsSync(pdf)) fail(`the PDF ${pdf} doesn't exist. Check the path.`);
+if (!existsSync(pdf)) fail(`the module file ${pdf} doesn't exist. Check the path.`);
+// A module that is an image: one page, no text layer.
+if (/\.(png|jpe?g|webp|gif|tiff?)$/i.test(pdf)) {
+  intakeImage(pdf);
+  process.exit(0);
+}
+
+function intakeImage(file) {
+  if (options.pages || options.dpi) fail('--pages and --dpi apply to a PDF. An image is one page at its own size.');
+  mkdirSync(at('ref', 'pages'), { recursive: true });
+  const target = at('ref', 'pages', 'page-1.png');
+  if (/\.png$/i.test(file)) {
+    writeFileSync(target, readFileSync(file));
+  } else {
+    // The first converter that is installed: sips (macOS), ImageMagick, or dwebp (WebP only).
+    const tries = [
+      ['sips', ['-s', 'format', 'png', file, '--out', target]],
+      ['magick', [file, target]],
+      ...(/\.webp$/i.test(file) ? [['dwebp', [file, '-o', target]]] : []),
+    ];
+    let done = false;
+    for (const [command, commandArgs] of tries) {
+      const result = spawnSync(command, commandArgs, { encoding: 'utf8' });
+      if (result.error?.code === 'ENOENT') continue;
+      if (result.status !== 0) fail(`${command} could not convert ${file} to PNG: ${String(result.stderr).trim().split('\n').slice(-2).join(' ')}`);
+      done = true;
+      break;
+    }
+    if (!done) fail(`no converter for ${file} is installed. Install ImageMagick (\`brew install imagemagick\`, \`sudo apt-get install imagemagick\`), or convert the image to PNG yourself and run intake on the PNG.`);
+  }
+  let size;
+  try {
+    size = pngSize(readFileSync(target));
+  } catch {
+    fail(`${shown(target)} is not a PNG the toolkit can read. Convert ${file} to an 8-bit PNG yourself and run intake on that.`);
+  }
+  const marker = '===== PDF page 1 =====';
+  const textFile = at('ref', 'module-text.txt');
+  const blank = `${marker}\n(The source is an image with no text layer. Transcribe the page here by hand, line by line, before anything else is done.)\n`;
+  for (const name of ['module-text.txt', 'module-text-flow.txt']) {
+    if (!existsSync(at('ref', name))) writeFileSync(at('ref', name), blank);
+  }
+  const none = (what) => `The source is an image, so the tool could find no ${what}. Read the image and note each one yourself.\n\n(none found: not searched)\n`;
+  writeFileSync(at('ref', 'emphasis.txt'), none('bold or italic text'));
+  writeFileSync(at('ref', 'formatting-cues.txt'), none('line that says meaning depends on formatting or on a map'));
+  // An image has no resolution of its own. 72 is recorded so that crop.mjs --dpi 144 means twice the size.
+  writeFileSync(
+    sourceFile,
+    JSON.stringify(
+      {
+        pdf: null,
+        image: file,
+        pages: 1,
+        page_size_points: null,
+        text: { layout: 'ref/module-text.txt', flow: 'ref/module-text-flow.txt', page_marker: '===== PDF page <n> =====', transcribed_by_hand: true },
+        printed_page_offset: 0,
+        printed_page_offset_note: 'The source is one image, page 1.',
+        page_images: { 1: { file: 'ref/pages/page-1.png', dpi: 72, width: size.width, height: size.height } },
+      },
+      null,
+      2,
+    ) + '\n',
+  );
+  console.log(`Intake of the image ${file} (one page, ${size.width} by ${size.height} pixels):`);
+  console.log(`  ${shown(target)}: the page, recorded at a nominal 72 dpi`);
+  console.log(`  ${shown(textFile)}: ${existsSync(textFile) && readFileSync(textFile, 'utf8') !== blank ? 'kept as it was (it already holds text)' : 'the page marker only. Transcribe the page into it by hand'}`);
+  console.log('  ref/emphasis.txt and ref/formatting-cues.txt: nothing searched, so note emphasis and cues from the image yourself.');
+  console.log(`  ${shown(sourceFile)}: the record, with pdf null and image set.`);
+  console.log('A small image enlarges with `node tools/crop.mjs 1 <x> <y> <w> <h> <name> --dpi <n>` (144 is twice the size), so grid.mjs can read the map.');
+}
+
 const dpi = Number(options.dpi ?? 220);
 if (!Number.isFinite(dpi) || dpi < 36 || dpi > 2400) fail(`--dpi must be a number from 36 to 2400, and "${options.dpi}" is not.`);
 

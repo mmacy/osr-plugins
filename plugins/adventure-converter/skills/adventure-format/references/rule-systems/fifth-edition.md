@@ -52,7 +52,7 @@ A stat block is a panel, not a line. It has six ability scores with modifiers, `
 | Damage, such as "13 (2d8 + 4)" | Drop the flat bonus. Halve the number of dice, rounding up, when there are two or more. So `2d8+4` becomes `1d8`, `1d6+2` becomes `1d6`, and `3d8+5` becomes `2d8`. |
 | Speed in feet | Multiply by 4 for `rate_feet`, and take a third for `encounter_rate_feet`. Flying and swimming speeds become second modes. |
 | "DC 13 Constitution saving throw" | Choose the B/X category by the effect, as the method's table says. Ignore the ability and the number, except for the +2 or +4 the method allows on a save that kills. |
-| A power that recharges on a 5 or 6 | `abilityFrom('hellhound_3', 'breath_weapon')` with its `params` changed: `per_round_chance_in_six: 2`, or 1 for a recharge on a 6, and the damage dice halved. A save for half is `save_effect: 'half'`. |
+| A power that recharges on a 5 or 6 | `abilityFrom('hellhound_3', 'breath_weapon')` with its `params` changed: `per_round_chance_in_six: 2`, or 1 for a recharge on a 6, and the damage dice halved. A save for half is `save_effect: 'half'`. At osrlib 2.18.0 the engine ignores `save_effect` and a passed save always halves, so a power whose save negates it can't be built: record it as changed for play, with the engine as the reason. |
 | A power usable once or three times a day | `uses_per_day`. |
 | Immunity to weapons that aren't magical | `harmed_only_by: ['magic']` in `defenses`. |
 | Resistance to weapons that aren't magical | Drop it and record it. The engine can't halve only mundane damage. |

@@ -21,12 +21,62 @@ function whenText(when) {
   return `${type.replace(/_/g, ' ')}${details ? ` (${details})` : ''}`;
 }
 
+/** One consequence of a trigger in words: a flag set to a value, or a count raised by an amount. */
+export function consequenceText(c) {
+  if (!c.key) return c.command_type;
+  if (c.command_type === 'increment_flag') return `${c.command_type} ${c.key} +${c.by ?? 1}`;
+  return `${c.command_type} ${c.key}${c.value !== undefined ? `=${c.value}` : ''}`;
+}
+
+/** The flag keys an object reads or sets (the `key` of a pattern, a condition, or a consequence), and the quest ids it names. */
+function references(o, found = { keys: new Set(), quests: new Set() }) {
+  if (Array.isArray(o)) o.forEach((x) => references(x, found));
+  else if (o && typeof o === 'object') {
+    if (typeof o.key === 'string') found.keys.add(o.key);
+    if (typeof o.quest_id === 'string') found.quests.add(o.quest_id);
+    Object.values(o).forEach((x) => references(x, found));
+  }
+  return found;
+}
+
+/**
+ * The quests and triggers of one part, for `ref story --site`. A part's own are those that name the part's id (a dungeon id,
+ * or a flag key that starts `<part>.`). The closure adds every quest and trigger that shares a flag key or a quest id with
+ * one already in: the triggers that count toward a quest, and the quest they count toward. A flag that two parts share
+ * pulls both parts in, which is the honest answer for a flag they share.
+ */
+export function partItems(adv, site) {
+  const names = (o) => JSON.stringify(o).includes(`"${site}"`) || JSON.stringify(o).includes(`"${site}.`);
+  const items = [...(adv.quests ?? []).map((q) => ({ kind: 'quest', q })), ...(adv.triggers ?? []).map((t) => ({ kind: 'trigger', t }))];
+  const refs = items.map((i) => references(i.q ?? i.t));
+  const included = new Set(items.map((i, n) => (names(i.q ?? i.t) ? n : -1)).filter((n) => n >= 0));
+  for (let changed = true; changed; ) {
+    changed = false;
+    const keys = new Set();
+    const quests = new Set();
+    for (const n of included) {
+      refs[n].keys.forEach((k) => keys.add(k));
+      refs[n].quests.forEach((x) => quests.add(x));
+      if (items[n].kind === 'quest') quests.add(items[n].q.id);
+    }
+    items.forEach((i, n) => {
+      if (included.has(n)) return;
+      if ([...refs[n].keys].some((k) => keys.has(k)) || [...refs[n].quests].some((x) => quests.has(x)) || (i.kind === 'quest' && quests.has(i.q.id))) {
+        included.add(n);
+        changed = true;
+      }
+    });
+  }
+  const pick = (kind, field) => items.filter((i, n) => i.kind === kind && included.has(n)).map((i) => i[field]);
+  return { quests: pick('quest', 'q'), triggers: pick('trigger', 't') };
+}
+
 function triggerLines(ctx, t) {
   const lines = [];
   const conds = (t.conditions ?? []).length ? ` if ${JSON.stringify(t.conditions)}` : '';
   lines.push(`  Trigger ${t.id}${t.repeatable ? ' (repeatable)' : ''}: when ${whenText(t.when)}${conds}.`);
   if (t.narrative?.fired) lines.push(`    For the referee: ${t.narrative.fired}`);
-  const sends = (t.consequences ?? []).map((c) => c.command_type + (c.key ? ` ${c.key}=${c.value}` : ''));
+  const sends = (t.consequences ?? []).map(consequenceText);
   if (sends.length) lines.push(`    The game then applies: ${sends.join('; ')}.`);
   return lines;
 }
@@ -194,20 +244,25 @@ async function refView(ctx, rt, view, rest) {
     if (!area) out.push('The party is in a passage, outside every keyed area.');
     else out.push(...areaKey(ctx, area, adv.triggers ?? [], dungeon.id, levelNumber));
     for (const f of level.features ?? []) if (f.cell && f.cell[0] === position[0] && f.cell[1] === position[1]) out.push(...featureLines(f));
-    // A prompt filed on a one-cell area or a feature beside the party is invisible from the room. Show the key of each
-    // feature the scene marks within one step, under its own label, and name the ones farther away.
+    // The party's own area only. A prompt filed on a one-cell area or a feature beside the party is invisible from the room, and
+    // the area that holds a feature one step away is the next room's key, which a referee doesn't read before the party gets
+    // there. --near shows each such feature's key and the key of the area that holds it.
     const viewLevel = currentLevel(view);
     const shown = new Set([area?.id].filter(Boolean));
     const near = otherFeatures(view, viewLevel, position, 1);
-    for (const row of near) {
-      const found = snapshotFeature(level, row.feature);
-      if (!found) continue;
-      out.push(`Next to the party (${offsetWords(position, row.feature.cell)}), a feature on the map:`, ...featureLines(found));
-      const holder = areaAt(level, row.feature.cell[0], row.feature.cell[1]);
-      if (holder && !shown.has(holder.id)) {
-        shown.add(holder.id);
-        out.push(`Next to the party, the area that holds it:`, ...areaKey(ctx, holder, adv.triggers ?? [], dungeon.id, levelNumber));
+    if (ctx.options.near) {
+      for (const row of near) {
+        const found = snapshotFeature(level, row.feature);
+        if (!found) continue;
+        out.push(`Next to the party (${offsetWords(position, row.feature.cell)}), a feature on the map:`, ...featureLines(found));
+        const holder = areaAt(level, row.feature.cell[0], row.feature.cell[1]);
+        if (holder && !shown.has(holder.id)) {
+          shown.add(holder.id);
+          out.push(`Next to the party, the area that holds it:`, ...areaKey(ctx, holder, adv.triggers ?? [], dungeon.id, levelNumber));
+        }
       }
+    } else if (near.length) {
+      out.push(`${near.length} feature${near.length === 1 ? ' is' : 's are'} marked on the map within one step of the party, outside its area (${near.map((row) => `(${row.feature.cell.join(', ')})`).join(', ')}). Their keys, and the key of the area that holds each, are not shown here: ref view --near shows them, and ref view --cell <x>,<y> shows one cell.`);
     }
     const far = otherFeatures(view, viewLevel, position, NEARBY_STEPS).filter((row) => !near.some((n) => n.feature.id === row.feature.id));
     if (far.length) {
@@ -335,13 +390,14 @@ export async function verbRef(ctx, slot, rest) {
       const site = ctx.options.site ?? args[0];
       if (site && !(adv.dungeons ?? []).some((d) => d.id === site)) throw new UserError(`No part "${site}". The parts: ${(adv.dungeons ?? []).map((d) => d.id).join(', ')}.`);
       const out = [`Flags: ${JSON.stringify(referee.flags ?? {})}`, `Fired triggers: ${JSON.stringify(referee.fired_triggers ?? [])}`];
-      const hits = (o) => !site || JSON.stringify(o).includes(`"${site}"`);
-      for (const q of (adv.quests ?? []).filter(hits)) {
+      const shown = site ? partItems(adv, site) : { quests: adv.quests ?? [], triggers: adv.triggers ?? [] };
+      if (site) out.push(`Part ${site}: ${shown.quests.length} quest${shown.quests.length === 1 ? '' : 's'} and ${shown.triggers.length} trigger${shown.triggers.length === 1 ? '' : 's'}, those that name the part and those that share a flag or a quest with them.`);
+      for (const q of shown.quests) {
         out.push(`Quest ${q.id}: ${q.name}${q.concludes_adventure ? ' (ends the adventure)' : ''}`);
         for (const o of q.objectives ?? []) out.push(`  Objective ${o.id}: ${o.name}${o.hidden ? ' (hidden)' : ''}`);
         if (q.rewards) out.push(`  Rewards: ${JSON.stringify(q.rewards)}`);
       }
-      for (const t of (adv.triggers ?? []).filter(hits)) out.push(...triggerLines(ctx, t));
+      for (const t of shown.triggers) out.push(...triggerLines(ctx, t));
       for (const l of out) show(ctx, l);
       logAfter('story');
       return;
@@ -358,6 +414,9 @@ export async function verbRef(ctx, slot, rest) {
     }
     case 'recruit': {
       const spec = parseJsonArg(args[0], 'ref recruit');
+      if (spec.level !== undefined && Number(spec.level) > 1) {
+        throw new UserError('"level" is a field of the party file for new. A recruit starts at level 1. To raise one, send ref do \'{"command_type":"award_xp","character_id":"<id>","amount":<xp>}\' and read the level the server reports.');
+      }
       const made = await createCharacter(ctx, spec, Number(ctx.options.seed ?? spec.seed ?? 1));
       commands.push('add_member');
       const sent = await refSend(ctx, rt, { command_type: 'add_member', character: made.character });

@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const USAGE = `
-Usage: node init-workspace.mjs <workspace> --slug <adventure-slug> [--name "<Adventure name>"] [--pdf <path>] [--url <server>]
+Usage: node init-workspace.mjs <workspace> --slug <adventure-slug> [--name "<Adventure name>"] [--pdf <path>] [--url <server>] [--no-referee]
 
 Creates the directory <workspace> for one conversion: the toolkit in tools/, the starting sources in
 src/<slug>/, the run's templates (RUN.md, BRIEF.md, DECISIONS.md, and the rest), and the empty
@@ -15,12 +15,16 @@ directories the tools write to. It refuses a directory that already holds a work
   --slug <slug>   The adventure's file name: lower-case letters, digits, and hyphens. The adventure
                   is built to <workspace>/<slug>.json.
   --name <name>   The adventure's name as players read it. Default: the slug.
-  --pdf <path>    The module's PDF. It is recorded, not copied, and tools/intake.mjs reads it from
-                  the record.
+  --pdf <path>    The module's PDF, or an image of a one-page module (.png, .jpg, .webp, and so on).
+                  It is recorded, not copied, and tools/intake.mjs reads it from the record.
   --url <server>  The bxapi server this run uses, such as http://127.0.0.1:8655, when you already
                   have one. It is recorded in workspace.json as bxapi_url, and every tool uses it
                   unless you pass --url or set BXAPI_URL. tools/start-bxapi.sh records the one it
                   starts.
+  --no-referee    The owner will play with nobody as referee. Writes "referee": "none" to
+                  workspace.json, which the template's campaign, the lint, and the checker read:
+                  no flag set by a referee, no instruction to one, no referee's guide. Pass it only
+                  after the owner has said so at intake. You can also add the field by hand.
 
 The module is someone's property. Keep the workspace outside any git repository, or in a directory
 the repository ignores. The script warns when it can see that neither holds.
@@ -45,6 +49,10 @@ for (let i = 0; i < argv.length; i += 1) {
     continue;
   }
   const name = arg.slice(2);
+  if (name === 'no-referee') {
+    options.noReferee = true;
+    continue;
+  }
   if (!['slug', 'name', 'pdf', 'url'].includes(name)) fail(`unknown option --${name}.\n\n${USAGE.trim()}`);
   const value = argv[(i += 1)];
   if (value === undefined) fail(`--${name} needs a value.`);
@@ -60,7 +68,7 @@ const name = options.name ?? slug;
 // The name goes into a JavaScript template literal in campaign.mjs.
 if (/[`\\]|\$\{/.test(name)) fail('the name can\'t contain a backtick, a backslash, or "${". Give a plain name and edit campaign.mjs afterwards.');
 const pdf = options.pdf ? resolve(options.pdf) : null;
-if (pdf && !existsSync(pdf)) fail(`the PDF ${pdf} doesn't exist. Check the path, or leave --pdf out and pass the path to tools/intake.mjs later.`);
+if (pdf && !existsSync(pdf)) fail(`the module file ${pdf} doesn't exist. Check the path, or leave --pdf out and pass the path to tools/intake.mjs later.`);
 
 if (options.url && !/^https?:\/\/\S+$/.test(options.url)) fail(`--url takes an address such as http://127.0.0.1:8655, and "${options.url}" is not one.`);
 
@@ -89,7 +97,8 @@ const substitutions = [
   ['__PDF__', pdf ?? '(not recorded: pass the path to tools/intake.mjs)'],
   ['__DATE__', date],
 ];
-const substitute = (text) => substitutions.reduce((out, [token, value]) => out.replaceAll(token, value), text);
+// A function as the replacement, so that `$&`, `$$`, and the like in a name or a path are kept as written.
+const substitute = (text) => substitutions.reduce((out, [token, value]) => out.replaceAll(token, () => value), text);
 const TEXT = /\.(md|mjs|js|json|sh|txt|ya?ml|csv)$/i;
 
 let files = 0;
@@ -118,7 +127,11 @@ for (const directory of ['ref/pages', 'ref/crops', 'ref/catalogs', 'notes', 'rev
 }
 // `bxapi_url` is the run's rules server. Every tool reads it when no --url is passed and
 // $BXAPI_URL is not set. tools/start-bxapi.sh fills it in when it starts a server.
-writeFileSync(join(target, 'workspace.json'), JSON.stringify({ slug, name, pdf, bxapi_url: options.url ?? null, created: date }, null, 2) + '\n');
+// `referee` is "none" when the owner plays with nobody as referee (--no-referee).
+writeFileSync(
+  join(target, 'workspace.json'),
+  JSON.stringify({ slug, name, pdf, bxapi_url: options.url ?? null, ...(options.noReferee ? { referee: 'none' } : {}), created: date }, null, 2) + '\n',
+);
 
 console.log(`Created the workspace ${target}: ${files} files, for the adventure "${name}" (${slug}.json).`);
 

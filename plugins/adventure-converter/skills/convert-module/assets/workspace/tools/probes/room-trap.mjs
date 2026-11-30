@@ -6,7 +6,7 @@ export default {
   section: 'Doors and traps',
   issue: 'osrlib-python#489',
   claim:
-    'A room trap with trigger enter rolls a 2 in 6 chance on every move into a cell of its area, including moves inside the area, until it springs once. After that it never rolls again.',
+    'A room trap with trigger enter and no chance_in_six or resets (fields since osrlib 2.18.0) rolls a 2 in 6 chance on every move into a cell of its area, including moves inside the area, until it springs once. After that it never rolls again.',
   async run(bench) {
     for (let seed = 3; seed <= 9; seed += 1) {
       const game = await bench.game(

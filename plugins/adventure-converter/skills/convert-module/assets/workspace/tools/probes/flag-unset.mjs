@@ -6,7 +6,7 @@ export default {
   section: 'Triggers and flags',
   issue: 'osrlib-python#485',
   claim:
-    'A condition can only test that a flag equals a value. A flag that was never written matches no value, including false and the empty string.',
+    'A flag that was never written matches no value in a flag_equals condition, including false and the empty string. (From osrlib 2.18.0 a condition can be negated, and flag_at_least tests a count: see the probes negate-condition and increment-flag.)',
   async run(bench) {
     const waits = (id, value) => trigger(id, flagSet('probe.kick', 'go'), { conditions: [flagEquals('probe.never', value)] });
     const game = await bench.game({

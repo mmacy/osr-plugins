@@ -1,4 +1,6 @@
-// A keyed encounter that the party leaves open-ended comes back on the next step inside its area.
+// A keyed encounter that the party leaves open-ended comes back when the party walks in again from
+// outside its area, and not on a step inside it. Stated at osrlib 2.18.0. At 2.13.0 it came back on
+// every step inside the area (osrlib-python#476).
 import { encounter, has, level } from './_harness.mjs';
 
 export default {
@@ -6,7 +8,7 @@ export default {
   section: 'Encounters',
   issue: 'osrlib-python#476',
   claim:
-    'A keyed encounter that ended without a defeat opens again on the next step inside its area, and stops only when the area is resolved.',
+    'A keyed encounter that ended without a defeat does not open again on a step inside its area. It opens again when the party walks into the area from outside, and resolve_area stops it for good.',
   async run(bench) {
     const game = await bench.game({
       levels: [
@@ -25,15 +27,19 @@ export default {
     await game.move('east');
     await game.must({ command_type: 'end_encounter', outcome: 'parley', resolve_area: false });
     const inside = await game.move('east');
-    const reopened = inside.mode === 'encounter' && has(inside, 'encounter.started');
-    const crossedIn = has(inside, 'exploration.location.entered');
-    // Without a reopened encounter there is nothing to end, so report the change and stop here.
-    if (!reopened) return { holds: false, saw: `a step inside the area did not reopen the encounter, and left the party ${inside.mode}` };
+    const reopenedInside = inside.mode === 'encounter' && has(inside, 'encounter.started');
+    if (reopenedInside) return { holds: false, saw: 'a step inside the area reopened the encounter' };
+    await game.move('west');
+    await game.move('west');
+    const again = await game.move('east');
+    const reopenedFromOutside = again.mode === 'encounter' && has(again, 'encounter.started');
+    if (!reopenedFromOutside) return { holds: false, saw: `a step inside the area did not reopen the encounter, and walking in again from outside left the party ${again.mode}` };
     await game.must({ command_type: 'end_encounter', outcome: 'parley', resolve_area: true });
-    const after = await game.move('west');
+    await game.move('west');
+    const after = await game.move('east');
     return {
-      holds: reopened && !crossedIn && after.mode === 'exploring',
-      saw: `a step inside the area ${reopened ? 'reopened' : 'did not reopen'} the encounter, and after resolve_area the next step left the party ${after.mode}`,
+      holds: after.mode === 'exploring',
+      saw: `a step inside the area did not reopen the encounter, walking in again from outside reopened it, and after resolve_area walking in again left the party ${after.mode}`,
     };
   },
 };

@@ -87,8 +87,17 @@ export function trapEffect(spec = {}) {
 
 // A trap: trap({ kind: 'treasure', trigger: 'open', damage_dice: '1d4', save: save('death') }).
 // `kind` is 'room' or 'treasure', `trigger` is 'enter' or 'open', `affects` is 'triggerer' or 'party'.
-export function trap({ kind, trigger, affects = 'triggerer', ...effect }) {
-  return { kind, trigger, effect: trapEffect(effect), affects };
+// `chance_in_six` (1 to 6, default 2) and `resets` (a room trap that arms itself again) are fields of
+// the trap, not of its effect, and the format gained them after osrlib 2.13.0.
+export function trap({ kind, trigger, affects = 'triggerer', chance_in_six, resets, ...effect }) {
+  return {
+    kind,
+    trigger,
+    effect: trapEffect(effect),
+    affects,
+    ...(chance_in_six === undefined ? {} : { chance_in_six }),
+    ...(resets === undefined ? {} : { resets }),
+  };
 }
 
 export const save = (category, on_save = 'negates', modifier = 0) => ({ category, modifier, on_save });
@@ -122,6 +131,11 @@ export function feature(spec) {
     coins: coins(spec.coins),
     valuables: spec.valuables ?? [],
     trap: spec.trap ?? null,
+    // Fields the format gained after osrlib 2.13.0. Each is written only when the spec gives it, so
+    // a document that doesn't use them is unchanged.
+    ...(spec.hidden === undefined ? {} : { hidden: spec.hidden }),
+    ...(spec.guarded === undefined ? {} : { guarded: spec.guarded }),
+    ...(spec.magic_items === undefined ? {} : { magic_items: spec.magic_items }),
   };
 }
 
@@ -360,7 +374,9 @@ export class LevelBuilder {
     return this;
   }
 
-  build({ entrance = null, wandering, guidance = '' } = {}) {
+  // `light: 'daylight'` (osrlib 2.18.0) lights every cell of the level, for a place outdoors by day.
+  // Leave it out for a dark level, which is the default.
+  build({ entrance = null, wandering, guidance = '', light } = {}) {
     if (!wandering) {
       throw new Error(
         `${this.where}: build() needs wandering. Pass NO_WANDERING from shared.mjs for a level with no wandering monsters, because a level with none stated makes the game's default checks on its built-in table.`,
@@ -399,6 +415,7 @@ export class LevelBuilder {
       wandering,
       entrance,
       guidance,
+      ...(light === undefined ? {} : { light }),
     };
   }
 }

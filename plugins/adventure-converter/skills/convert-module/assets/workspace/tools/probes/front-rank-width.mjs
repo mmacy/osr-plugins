@@ -1,4 +1,5 @@
-// How many can fight side by side depends on the area the party's cell belongs to, not on the room.
+// How many can fight side by side depends on the open cells round the party, not on which area they
+// belong to. Stated at osrlib 2.18.0. At 2.13.0 a one-cell area inside a room gave 2.
 import { encounter, holdRound, level } from './_harness.mjs';
 
 const kobolds = (stance) => encounter([['kobold', 6]], { stance });
@@ -26,7 +27,7 @@ export default {
   section: 'Encounters',
   issue: 'osrlib-python#496',
   claim:
-    'The number that can fight side by side is twice the side of the largest square of cells that holds the party\'s cell and lies inside the party\'s own area. A one-cell area inside a 3 by 3 room gives 2, the room as one area gives 6, and the same number of monsters can attack.',
+    'A one-cell area inside a 3 by 3 room no longer narrows a fight: 6 fight side by side there, as in the room as one area, and as many monsters attack. An area 1 by 3 gives 2 and an area 2 by 3 gives 4, so the width is twice the side of the largest square of open cells round the party, whatever area each cell is in.',
   async run(bench) {
     const width = async (spec) => {
       const game = await bench.game({ levels: [level(spec)] });
@@ -67,7 +68,7 @@ export default {
     const inRoom = await attackers(false);
     return {
       holds:
-        onPost.width === 2 && inRoom.width === 6 && strip === 2 && twoByThree === 4 && onPost.most === 2 && inRoom.most === 6,
+        onPost.width === 6 && inRoom.width === 6 && strip === 2 && twoByThree === 4 && onPost.most === 6 && inRoom.most === 6,
       saw: `side by side: ${onPost.width} on a one-cell area inside a 3 by 3 room, ${inRoom.width} with the room as one area, ${strip} in an area 1 by 3, ${twoByThree} in an area 2 by 3. Of six kobolds, ${onPost.most} attacked in a round on the one-cell area and ${inRoom.most} in the open room`,
     };
   },

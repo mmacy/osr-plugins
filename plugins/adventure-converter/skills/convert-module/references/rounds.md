@@ -2,6 +2,8 @@
 
 Read this before the first review round and before each play round. It covers how to plan a round, how to read what comes back, and how to decide whether a change worked.
 
+Before the first play round, read [old-school-play.md](../../playtest-adventure/references/old-school-play.md) again, whole. Its table for sorting findings is the first thing you apply to every finding in every playtest report.
+
 Contents:
 
 - The shape of a round
@@ -67,6 +69,9 @@ Give every playtester its brief, the party file, the policy sheet, and the playt
 Read the control's results first, as `measurement.md` describes. If the control moved, you are measuring the raters, and you recount before you read anything else.
 
 Then read each report in full and put the two playtesters' reports for each part side by side.
+
+- **Sort before you rule.** Take each finding through the table in `old-school-play.md`. A death tagged `choice` or `warned`, a fight the party couldn't win after a warning with a way out, a spell that ended a fight, and a party that died or gave up are the genre. They go to the owner as results, with the counts, and no builder is sent to change them. What is left is yours: a death tagged `neither`, a fight with no round to choose in, a danger or a secret with no sign on the players' screen, an action the game can't finish without a referee.
+- **A lethal round is not a failed round.** The danger was scaled once on the rule-system sheet. Don't plan another round, change a number, or ask the owner to choose a fix because a party died. Report what the evidence shows, and change a number only if the owner then asks.
 
 - **Start with the counts**, which come from the command log: the split of commands between walking, acting, and upkeep, the longest empty run, commands to the first choice, informed decisions that had a consequence, discoveries, how fights ended, deaths and their tags, and the referee's load.
 - **Read the level and the evidence beside each of its tests.** A test with no evidence fails. If the evidence doesn't support the level, recount it yourself from the decision log.

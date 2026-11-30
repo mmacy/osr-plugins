@@ -246,6 +246,10 @@ prompt(
 ),
 ```
 
+## When nobody referees
+
+When `workspace.json` has `"referee": "none"` (ruling in `DECISIONS.md`), the game must carry everything a referee would have done. Every flag value is `setBy: 'game'`, `instructions` is empty, and no trigger is only a prompt: the lint rule `no-referee` fails the build otherwise, and the checker fails any trigger or quest it had to act as the referee for. The quest that starts play has no activation (a `start: true` entry in `SCENARIOS`), and `campaign_opening` restates its offer in a once-only journal line on first arrival. A count is `countFlag` with `increment_flag` and `flag_at_least`. Descriptions state traces, not states, so they stay true after the climax, and each change goes in a once-only journal line. The replacement for each kind of referee prompt is in [patterns.md](../adventure-format/references/patterns.md), "Building for no referee".
+
 ## Write the scenario quest
 
 If the module gives your site a scenario, a hook, or a patron, it is a quest. "Quests from scenario text, and fees" in [patterns.md](../adventure-format/references/patterns.md) has the pattern, and the example site has one.
@@ -255,7 +259,7 @@ If the module gives your site a scenario, a hook, or a patron, it is a quest. "Q
 3. Objectives are visible unless a name would spoil a surprise. Word them by place or by task, in the imperative.
 4. A quest never says the party learned something the game didn't show it. If the scenario is "find out what happened", put the answer where the party can find it, and complete the objective there.
 5. Where the module says the party is hired and names no sum, the reward is `fee(kind)`, and `feeNote(kind, who)` says that the amount is the conversion's. Put the note in the `fired` text of the trigger that starts the quest, which for a site is the one `scenarioOnArrival` makes: pass it `fee` and `payer`, as in `scenarioOnArrival(D, { quest: QUEST, fee: 'community', payer: 'a village' })`, and it writes the note there. It doesn't go in level guidance, because the quest is paid in town, where no level's guidance is on screen. `FEES` in `shared.mjs` has the kinds. Where the module names a sum, pay that sum. A quest that pays ends in town.
-6. The offer names its speaker in its first sentence, in the patron's own voice, and the quest has a `speaker` (lint rule `offer-speaker`). bxvtt 0.7.0 prints the offer with no speaker (bxvtt issue 108).
+6. The quest has a `speaker` (lint rule `offer-speaker`), and the offer doesn't name the speaker again: bxvtt 0.9.0 prints "From {speaker}" above the offer on the quest card and shows about 180 characters before "Read more", so the first 180 carry the task, the pay, and the main danger. A quest with no activation is active from the start and is shown only on that card, never in the feed.
 7. The completion line says what changed for the people who asked.
 8. `concludes_adventure` is false unless the brief says your site ends the adventure.
 

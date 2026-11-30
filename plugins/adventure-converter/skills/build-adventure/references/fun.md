@@ -140,7 +140,7 @@ A decision counts only if the game can carry out each answer. "The players could
 
 - A trap that deals damage sits on one cell and strikes the one who steps there, with a warning the party can read from the rest of the room. A search finds a room trap only from the trap's own cell, so the warning is what lets the players go round it or choose who steps on it. Leave a way round, and put nothing the party must reach behind it, because the trap rolls again on each entry until it springs. [engine-behaviour.md](../../adventure-format/references/engine-behaviour.md) has the entries on traps.
 - A creature that ordinary weapons can't hurt gets one honest sign before the party reaches it.
-- Keep the module's numbers, and don't balance an encounter. A fight the party can't win is fair when the screen warned of it and a command leads away. So the first sight has to make going in a choice, and the map has to leave a way back.
+- Keep the rule-system sheet's numbers, and don't tune an encounter until the party wins it. A fight the party can't win is fair when the screen warned of it and a command leads away. So the first sight has to make going in a choice, and the map has to leave a way back.
 - One spell that ends a fight against weak creatures is the rules at work. Check what the party's spells do to your encounter, and say what happened in your account. Don't change the encounter to prevent it.
 
 ## 9. Text that stays true

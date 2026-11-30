@@ -143,9 +143,9 @@ A trigger's journal line is written after the lines its consequences cause (osrl
 
 ### Quest text
 
-The offer is the patron speaking in the first person. The feed prints "New quest: name. offer" and doesn't show the speaker, so the patron names themself in the first sentence:
+The offer is the patron speaking in the first person. bxvtt 0.9.0 prints "From {speaker}" above the offer on the Journal's quest card, so the patron doesn't name themself again, and it shows about 180 characters before "Read more", so the task, the pay, and the main danger come first. (At 0.7.0 the speaker was never shown, and this rule said to name the patron in the first sentence.) The feed's "New quest: name. offer" line still has no speaker, and a quest with no activation never reaches the feed at all:
 
-> I am the harbour reeve, and the saltworks' tally ledger is the Crown's. Bring it to me from the tally office, and tell me who has been lighting fires out there.
+> The saltworks' tally ledger is the Crown's. Bring it to me from the tally office for 50 gp, and tell me who has been lighting fires out there.
 
 Objective names are imperatives named by place: "Search the tally office", not "Kill the false salt-boilers". A name by place can be visible from the start without spoiling anything, and players can then see how far along they are. Hide an objective only when every honest name would give the secret away.
 
@@ -238,6 +238,10 @@ Follow these steps as a builder. Text written before step 3 is usually rewritten
 
 7. Walk a party through the part with `node tools/play.mjs` (its verbs are in `tools/play/README.md`). Stand at each room's open door and read what `look` lists under "Marked on your map nearby". Step in and read the scene. Fight, and read the feed in order. Read `journal`. Fix any line that is false at one of those moments, and any cell that prints "A passage."
 8. Report each addition (a clue, a scenery area, a discovery line) so the owner can strike it.
+
+## Text for an adventure with no referee
+
+When `workspace.json` has `"referee": "none"`, a string has one reader, who plays and has no one to ask. The usual risk of a clue (it gives a secret away) is reversed: the larger risk is a fact that arrives late or never. Anything the module tells a referee to say, rule on, or remember (a chance, what a creature will do, what a count means, a hazard's cause and what stops it) must be a sight, a sound, a journal line, or the quest, on a screen that is open without a click before the moment it matters. A hazard needs its cause in a description before it fires, because the app's own line names none, and a journal line when it stops. A count needs every counted thing marked in the scenery of its room, and a journal line on it must be true in every order of play. Referee text is a record: review it for accuracy and length only, and grep it for "ruling", "sheet", and "owner's".
 
 ## Review every string
 

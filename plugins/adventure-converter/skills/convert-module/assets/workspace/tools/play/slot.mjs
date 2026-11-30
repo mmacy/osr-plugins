@@ -4,6 +4,7 @@
 //   adventure.json     the snapshot of the adventure the game started with
 //   log.jsonl          one line per accepted command (a go or a battle round is one line; a referee verb is one line)
 //   refused.jsonl      one line per refused command, kept apart so the log counts only what the game accepted
+//   setup.jsonl        what `new` did to the party before play (experience awards for a level); never counted
 //   referee-log.jsonl  every line that went to the referee's screen only
 //   notes.jsonl        referee notes
 //   seen.json          the text the players have already read, so the log can tell new text from old
@@ -66,6 +67,11 @@ export function openSlot(root, slot) {
     },
     appendRefused(entry) {
       appendFileSync(f('refused.jsonl'), JSON.stringify({ t: new Date().toISOString(), ...entry }) + '\n');
+    },
+    /** The setup log: what `new` did to the party before play began (experience awards for a level). Never counted as commands. */
+    setup: () => readLines(f('setup.jsonl')),
+    appendSetup(entry) {
+      appendFileSync(f('setup.jsonl'), JSON.stringify({ n: store.setup().length + 1, t: new Date().toISOString(), kind: 'setup', ...entry }) + '\n');
     },
     refereeLines: () => readLines(f('referee-log.jsonl')),
     appendRefereeLines(lines, context) {

@@ -116,6 +116,17 @@ Three cases are easy to misjudge:
 - **A good addition is still an addition.** If the account doesn't list it under what the conversion added, report it. The owner decides what to keep and can only strike what is listed.
 - **A disclosed difference is still worth one line.** If the engine's version of a trap has different odds from the module's and the note says so, report it once as disclosed. The lead might prefer the module's odds run by hand.
 
+## When the owner plays with no referee
+
+When `workspace.json` has `"referee": "none"`, check also, and report each failure as a finding:
+
+1. `.build/flags.md` says 0 values a referee sets, and every `instructions` export is empty.
+2. No referee text tells anyone to do anything, including the level guidance.
+3. For every fact the player needs to play well (the task, a danger, its cure, how to beat an obstacle, which thing is the goal), name the player-side string that carries it and the moment it is read. A secret the player must learn that is only on the referee's side is a finding: this is the leak check in reverse.
+4. Where the player first reads the quest, given its activation and the app: a quest with no activation shows its offer only on bxvtt's quest card.
+5. Every description, read in the state after the climax, is still true.
+6. Every clue added for play is listed as an addition the owner can strike, with every string it touches.
+
 ## Grade each finding
 
 The lead reads many reports and rules on each finding in a minute or two. In a fidelity audit or a campaign audit, give every finding these parts, in this order, so the ruling needs no second question to you. A map finding uses the parts and severities in [Map review](references/map-review.md) and the same ordering rule: what changes where a party can go, or shows it a secret, comes first.

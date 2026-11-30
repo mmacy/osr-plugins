@@ -39,10 +39,17 @@ if (args.includes('--help') || args.includes('-h')) {
   console.log(USAGE);
   process.exit(0);
 }
+// An option's value, given as `--name value` or `--name=value`.
 const option = (name) => {
+  const joined = args.findIndex((arg) => arg.startsWith(`${name}=`));
+  if (joined >= 0) return args.splice(joined, 1)[0].slice(name.length + 1);
   const index = args.indexOf(name);
   if (index < 0) return undefined;
   const [, value] = args.splice(index, 2);
+  if (value === undefined || value.startsWith('--')) {
+    console.error(`error: ${name} needs a value. Run with --help for the options.`);
+    process.exit(1);
+  }
   return value;
 };
 // The server's address: --url, then $BXAPI_URL, then "bxapi_url" in workspace.json, then the
@@ -59,8 +66,18 @@ if (!url) {
   url = 'http://127.0.0.1:8651';
   console.error(`warning: no --url, no $BXAPI_URL, and no "bxapi_url" in workspace.json, so the probes use the default ${url}. If that is not this run's server, stop, and add "bxapi_url" to workspace.json.`);
 }
-const jobs = Number(option('--jobs') ?? 4);
+const jobsText = option('--jobs') ?? '4';
+const jobs = Number(jobsText);
+if (!Number.isInteger(jobs) || jobs < 1) {
+  console.error(`error: --jobs takes a whole number of 1 or more, and "${jobsText}" is not one.`);
+  process.exit(1);
+}
 const listOnly = args.includes('--list');
+const unknownOptions = args.filter((arg) => arg.startsWith('--') && arg !== '--list');
+if (unknownOptions.length) {
+  console.error(`error: unknown option ${unknownOptions.join(', ')}. Run with --help for the options.`);
+  process.exit(1);
+}
 const wanted = args.filter((arg) => !arg.startsWith('--'));
 
 const directory = new URL('./probes/', import.meta.url);
