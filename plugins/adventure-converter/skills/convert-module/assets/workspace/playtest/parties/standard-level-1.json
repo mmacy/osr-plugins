@@ -1,0 +1,8 @@
+[
+  {"name": "Brenna", "class_id": "fighter", "alignment": "lawful", "seed": 101, "purchases": ["chainmail", "shield", "sword", "backpack", "rations_standard", "waterskin", "torch", "tinder_box"], "equip": ["chainmail", "shield", "sword"]},
+  {"name": "Dorrin", "class_id": "dwarf", "alignment": "lawful", "seed": 111, "purchases": ["chainmail", "shield", "war_hammer", "backpack", "rations_standard", "waterskin", "torch", "tinder_box"], "equip": ["chainmail", "shield", "war_hammer"]},
+  {"name": "Sister Avel", "class_id": "cleric", "alignment": "lawful", "seed": 121, "purchases": ["chainmail", "shield", "mace", "holy_symbol", "sack_small", "rations_standard", "waterskin"], "equip": ["chainmail", "shield", "mace"]},
+  {"name": "Tam", "class_id": "thief", "alignment": "neutral", "seed": 131, "purchases": ["leather", "short_sword", "thieves_tools", "backpack", "rations_standard", "waterskin", "torch", "tinder_box"], "equip": ["leather", "short_sword"]},
+  {"name": "Ilse", "class_id": "magic_user", "alignment": "neutral", "seed": 141, "spells": ["sleep"], "purchases": ["dagger", "backpack", "rations_standard", "waterskin", "lantern", "oil_flask", "oil_flask", "tinder_box"], "equip": ["dagger"]},
+  {"name": "Faelar", "class_id": "elf", "alignment": "neutral", "seed": 151, "spells": ["sleep"], "purchases": ["chainmail", "sword", "short_bow", "arrows", "backpack", "rations_standard", "waterskin"], "equip": ["chainmail", "sword"]}
+]

@@ -18,6 +18,12 @@
       "source": "./plugins/ironsworn-referee",
       "description": "Run Ironsworn solo or co-op RPG sessions with an AI co-author.",
       "version": "0.1.0"
+    },
+    {
+      "name": "adventure-converter",
+      "source": "./plugins/adventure-converter",
+      "description": "Convert a published adventure module PDF into an osrlib adventure for bxvtt, with builder, reviewer, and playtester agents.",
+      "version": "0.2.0"
     }
   ]
 }

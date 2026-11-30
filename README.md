@@ -52,6 +52,16 @@ A solo/co-op play tool for [Ironsworn](https://ironswornrpg.com) by Shawn Tomkin
 
 Type `Let's play Ironsworn.` or `/ironsworn-referee:referee` to start playing.
 
+### [Adventure Converter](plugins/adventure-converter/README.md)
+
+Your coding agent leads a team of subagents that turns a published adventure module, as a PDF you own, into an adventure for [bxvtt](https://github.com/mmacy/bxvtt) and other apps that read the [osrlib](https://github.com/mmacy/osrlib-python) adventure format. Builders convert each part of the module, reviewers audit it against the source, and blind playtesters play it until it is fun. The module can be written for B/X, Old-School Essentials, AD&D, Dungeon Crawl Classics, or another rule system.
+
+```console
+/plugin install adventure-converter@osr-plugins
+```
+
+Type `Convert ~/modules/my-module.pdf into a bxvtt adventure.` or `/adventure-converter:convert-module ~/modules/my-module.pdf` to start.
+
 ## Extensions
 
 ### [OSR Game Client](.github/extensions/osr-game-client/README.md)

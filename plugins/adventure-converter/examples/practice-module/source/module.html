@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Tallow Vaults of Brindle Fen</title>
+<style>
+@page {
+  size: A4;
+  margin: 16mm 15mm 18mm 15mm;
+  @bottom-center { content: counter(page); font: 9pt Palatino, Georgia, serif; color: #333; }
+  @bottom-left { content: "The Tallow Vaults of Brindle Fen"; font: italic 8pt Palatino, Georgia, serif; color: #666; }
+}
+* { box-sizing: border-box; }
+body { font: 10pt/1.34 Palatino, "Palatino Linotype", Georgia, serif; color: #1a1a1a; margin: 0; }
+h1, h2, h3 { font-family: "Avenir Next Condensed", "Helvetica Neue", Arial, sans-serif; font-weight: 700; margin: 0; }
+h1.title { font-size: 31pt; line-height: 1.0; letter-spacing: 0.5px; text-transform: uppercase; }
+.sub { font: italic 12pt Palatino, Georgia, serif; margin: 6px 0 2px; }
+.byline { font: 8.5pt "Helvetica Neue", Arial, sans-serif; text-transform: uppercase; letter-spacing: 1.2px; color: #555; }
+.titleblock { border-top: 4px solid #111; border-bottom: 1px solid #111; padding: 10px 0 8px; margin-bottom: 10px; }
+h2 { font-size: 15pt; text-transform: uppercase; letter-spacing: 0.8px; border-bottom: 1.5px solid #111; margin: 12px 0 5px; break-after: avoid; }
+h3 { font-size: 10.5pt; margin: 8px 0 2px; break-after: avoid; }
+p { margin: 0 0 5px; text-align: left; hyphens: auto; }
+.cols { column-count: 2; column-gap: 7mm; column-fill: balance; }
+.room { margin-bottom: 4px; }
+.room h3 { font-size: 11pt; text-transform: none; border-bottom: 1px solid #999; }
+.read { border: 1px solid #111; background: #efebe0; padding: 4px 7px; margin: 4px 0 6px; font-style: italic; break-inside: avoid; }
+.side { border: 1.5px solid #111; background: #f3f3f3; padding: 5px 8px 3px; margin: 6px 0 8px; break-inside: avoid; font-size: 8.8pt; }
+.side h3 { margin-top: 0; text-transform: uppercase; font-size: 9.5pt; letter-spacing: 0.5px; }
+.side ul { margin: 2px 0 4px; padding-left: 14px; }
+.side li { margin-bottom: 2px; }
+.stat { font: 8.4pt/1.28 "Helvetica Neue", Arial, sans-serif; background: #e9e9e9; border-left: 3px solid #111; padding: 3px 6px; margin: 4px 0 6px; break-inside: avoid; }
+table { border-collapse: collapse; width: 100%; margin: 4px 0 8px; font-size: 8.8pt; break-inside: avoid; }
+th, td { border: 1px solid #444; padding: 2px 5px; vertical-align: top; text-align: left; }
+th { background: #d8d8d8; font-family: "Helvetica Neue", Arial, sans-serif; font-size: 8.5pt; }
+td.d { width: 12%; text-align: center; font-weight: bold; }
+.mappage { break-before: page; break-after: page; }
+.mappage img { width: 100%; display: block; }
+.mapcap { font: italic 8.5pt Palatino, Georgia, serif; margin: 2px 0 0; }
+.ref { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.8px; color: #555; margin: 0 0 2px; }
+.pb { break-before: page; }
+</style>
+</head>
+<body>
+
+<div class="titleblock">
+  <h1 class="title">The Tallow Vaults of Brindle Fen</h1>
+  <p class="sub">An adventure for a party of four to six characters of 1st and 2nd level</p>
+  <p class="byline">A short module in one map, twelve rooms and a half-lit fen &nbsp;|&nbsp; Text and map dedicated to the public domain (CC0 1.0)</p>
+</div>
+
+<div class="cols">
+
+<h2 style="margin-top:0">Introduction</h2>
+<p>Two hundred years ago the Guild of the Long Wick rendered tallow and cast candles on Hollow Isle, a stone knuckle in the middle of Brindle Fen. Every ship's lantern, shrine lamp and street light for forty miles burned guild wax, and so did the seven iron fen-lights, the lanterns on posts that mark the one safe path across the bog. The last guildmaster, Ibbet Corrow, spent his final years casting the Great Wick, a candle twelve feet tall, from the rendered fat of everything that died on the isle. He meant it to burn forever. It will, but it has to be fed. Ibbet died at its foot, and the guild bricked up the vaults and left.</p>
+<p><b>What is really going on.</b> Eleven weeks ago a flood broke into the vaults. The Great Wick lit itself, and Ibbet stood up. He is an undead chandler who believes he is finishing his work. The Wick draws on flame, so every night Ibbet sends a tallow-drudge out along the causeway to snuff a fen-light and drag the iron lantern home. Six lanterns are gone. When the seventh goes out, the Wick burns to its full height and wakes every body within a day's walk, starting with the churchyard at Wick's Rest. Travellers lost in the dark have already walked into the fen, among them two carters whose wagons never arrived.</p>
+<p><b>How the party gets involved.</b> The party arrives at Wick's Rest, a waystation at the edge of the fen, by whatever road suits your campaign. Nothing has come through for two months, the inn is empty, and the Reeve is looking for anyone with a sword and a lantern. The module assumes the party takes her job.</p>
+
+<div class="side">
+<h3>Rules used in this module</h3>
+<ul>
+<li><b>Checks.</b> Roll 1d20 and add the ability modifier. Meet or beat the DC. A check for a task that is only physical or only mental uses the plainest ability.</li>
+<li><b>Saves.</b> Fort, Ref and Will. Roll 1d20 and add the save bonus. Meet or beat the DC.</li>
+<li><b>Luck.</b> A Luck check is 1d20; the character succeeds on a roll equal to or under the Luck score. A character without a Luck score rolls 3d6 once and keeps the total. Burning Luck means permanently lowering the score by a number of points you choose.</li>
+<li><b>Action die.</b> The Act entry gives the dice a creature rolls each round, one action per die.</li>
+<li><b>Money.</b> Silver standard: 10 cp = 1 sp. A <i>coffer</i> holds 2d6 x 10 silver coins. A <i>wick-ingot</i> is a bar of leaded tallow worth 25 sp that weighs half a stone.</li>
+<li><b>Time.</b> A turn is 10 minutes. Light and dark matter here: the hours from dusk to dawn change several rooms.</li>
+</ul>
+</div>
+
+<h2>Wick's Rest</h2>
+<p>Nine low houses, a stable and a chapel stand along the only dry road across Brindle Fen. The carters who used to fill it have stopped coming. People here speak quietly and keep a lamp lit in every window, though the fen-lights beyond the last house are out.</p>
+<p><b>Reeve Tamsin Alder</b> is a square woman of fifty who ties her grey hair with bootlace and counts coins twice. She is the party's patron. She says that the lights are failing and two carters are overdue, and she wants someone to go to Hollow Isle and put it right. She mentions that her brother, a lamplighter, went out to relight the fen-lights a year ago and did not return. When the party asks about payment she says, "The Reeve's purse looks after those who help," and names no sum. The module sets no fee; decide one that suits your campaign.</p>
+<p><b>Odo Pell</b> keeps the Dry Boot, the only inn. He is big, slow and fond of gossip, and he sells the equipment in the table below. <b>Wenna Quill</b> is a chandler's widow who sells candles and lamps from a hand-cart. She knows the history of the guild and will tell it for the price of a drink, which is the introduction above without the secret.</p>
+
+<table>
+<tr><th>Item</th><th>Cost</th><th>Item</th><th>Cost</th></tr>
+<tr><td>Torch (each)</td><td>5 sp</td><td>Rope, 50 ft</td><td>5 sp</td></tr>
+<tr><td>Lamp oil, flask</td><td>2 sp</td><td>Pole, 10 ft</td><td>1 sp</td></tr>
+<tr><td>Marsh-lamp</td><td>12 sp</td><td>Waxed cloak</td><td>8 sp</td></tr>
+<tr><td>Rations, 7 days</td><td>15 sp</td><td>Chalk, 6 sticks</td><td>1 sp</td></tr>
+<tr><td>Tallow candle, 6</td><td>1 sp</td><td>Hot meal and bed</td><td>3 sp</td></tr>
+</table>
+
+<div style="break-inside:avoid"><h3>Rumours</h3>
+<p>Roll 1d8 once for each round of drinks the party buys. Rumours in <b>bold</b> are true. The rest are false or only half true.</p>
+<table>
+<tr><th>d8</th><th>Rumour</th></tr>
+<tr><td class="d">1</td><td><b>Six of the seven fen-lights have gone out, and the seventh is burning low.</b></td></tr>
+<tr><td class="d">2</td><td>Fen-hags drowned the carters and hang their boots in the reeds.</td></tr>
+<tr><td class="d">3</td><td><b>The vaults flooded from below, and the lowest rooms are knee-deep.</b></td></tr>
+<tr><td class="d">4</td><td>The guild's gold is buried in the drying loft, under the third beam.</td></tr>
+<tr><td class="d">5</td><td><b>Goblins have taken the guard-room and charge a toll, but they can be bargained with.</b></td></tr>
+<tr><td class="d">6</td><td>The Great Wick is a lighthouse for ships that no longer sail.</td></tr>
+<tr><td class="d">7</td><td><b>A thin grey thing comes and goes from the vaults and carries what it finds back to its nest.</b></td></tr>
+<tr><td class="d">8</td><td>Brother Osk, the hermit on the hummock, poisons the water of anyone who visits him.</td></tr>
+</table>
+</div>
+
+<h2>Getting to Hollow Isle</h2>
+<p>The isle lies twelve miles along the causeway, a day's march in good weather. With the fen-lights out, the party needs a marsh-lamp or a DC 12 Wisdom check each hour to stay on the path; each failure costs an hour. About halfway, on a patch of dry ground called Osk's Hummock, lives a hermit (see <i>Brother Osk's hummock</i> at the end of this module).</p>
+<p>The only entrance to the vaults is the gatehouse on the isle's south shore, room 1.</p>
+
+<h2>The guild vaults</h2>
+<p><b>General features.</b> Ceilings are 10 feet high. The walls are black fen-stone, damp, and smell of old fat. Doors are swollen oak that opens with a DC 10 Strength check if the text calls it stuck; otherwise it opens freely. There is no light except where noted. Check for wandering monsters every two turns on a 1 in 6; the table is near the end of the module. The map is on the next page, the keyed locations follow it.</p>
+
+<div class="side">
+<h3>Running the vaults</h3>
+<ul>
+<li><b>The clock.</b> The party has three nights from the day it reaches Osk's hummock. If the seventh fen-light is still burning at the end of the third night, the Wick has not reached full height. If it is out, the dead of Wick's Rest rise at the next dusk, whatever the party is doing.</li>
+<li><b>Light.</b> Light is the currency of this adventure. Drudges snuff it, moths come for it, the ooze falls on whoever carries it, and Ibbet wants it all. Track torches and oil honestly, and let the party spend their last flask on something that matters.</li>
+<li><b>Sound and smell.</b> The vaults drip. Every room smells of hot fat, stronger the nearer the Wick. Describe the smell before the walls.</li>
+<li><b>Prices.</b> A silver standard means that 100 sp is a good haul for the party's first trip and 400 sp is a fortune. Adjust the Reeve's reward to match what they carry out.</li>
+</ul>
+</div>
+
+</div>
+
+<div class="mappage">
+<p class="ref">Map</p>
+<img src="map.svg" alt="Map of the vaults, upper and lower level">
+<p class="mapcap">The upper level is rooms 1 to 9. The cellar stair in room 9 leads to the lower level, rooms 10 to 12.</p>
+</div>
+
+<div class="cols">
+
+<h2 style="margin-top:0">Upper level</h2>
+
+<div class="room">
+<h3>1. Wick-gate</h3>
+<p><i>30 ft x 20 ft.</i> The outer door hangs open on one hinge.</p>
+<div class="read">A long hall with a sagging roof. Along both walls are niches the size of a man's head, and every niche holds a grey stump of candle. A cold draught moves through the room without stirring any of the dead wicks. Mud on the floor holds the print of a heavy, flat foot, going north.</div>
+<p>The niches hold forty stubs of worthless wax. The footprints belong to a tallow-drudge that went out last night. A DC 10 Wisdom check shows that the weight is far too great for a man, and that the prints go out and come back along the same path. The door north (to the passage for room 2) is stuck. The east door opens onto the passage to room 3.</p>
+</div>
+
+<div class="room">
+<h3>2. Rendering hall</h3>
+<p><i>50 ft x 30 ft.</i> Hooks hang from iron rails in the ceiling, and a round oculus above the middle of the hall is boarded over. A pit eight feet across lies under the middle of the floor, covered by flagstones set on a pivot.</p>
+<p><b>Trap.</b> The middle flagstones tilt under any weight over 50 pounds. A character who steps on them makes a DC 12 Reflex save or falls 15 feet into the old render-pit, taking 1d6 damage and landing in two feet of rancid tallow. Climbing out takes three rounds and a DC 10 Strength check. A character who announces that they are testing the floor with a pole finds the pivot without a check.</p>
+<p>The pit holds the bones of a carter, a belt pouch with 3d6 sp, and an unsent letter: "Lights gone at the third post. Going back." The passages lead north (to room 4), south (to room 1) and east (to room 5).</p>
+</div>
+
+<div class="room">
+<h3>3. Watch-room</h3>
+<p><i>25 ft x 20 ft.</i> Pook, a goblin in a lampblack-stained apron, has appointed himself toll-keeper with three friends. They sleep on guild blankets around a cold brazier and keep a toll-box on a barrel.</p>
+<p class="stat"><b>Goblin (4):</b> Init +1; Atk shortsword +1 melee (1d6) or sling +1 ranged (1d4); AC 13; HD 1d8; hp 7 (Pook), 5, 4, 3; MV 30'; Act 1d20; SP infravision 60'; SV Fort +0, Ref +1, Will -1; AL C.</p>
+<p><b>Talking.</b> The goblins are hungry and afraid of the "dripping men" to the north. Pook demands 2 sp a head. A DC 12 Personality check, a meal, or 10 sp in all gets the party passage and the answers to three questions. The goblins know about the Gleaner (room 7), the locked door (room 8) and the drudges (room 5), but not about the chapel's secrets or the lower level. If the party attacks, the survivors flee after the first goblin falls. The toll-box holds 18 sp and a pair of bone dice.</p>
+</div>
+
+<div class="room">
+<h3>4. Chapel of wicks</h3>
+<p><i>40 ft x 25 ft.</i> The only door is the one the party came through.</p>
+<div class="read">Benches face an altar carved from a single block of yellowed wax. A thick bell-rope hangs from a hatch in the ceiling above it, and the floor is scattered with pellets of dried tallow. Your breath smokes here, although the rest of the vaults was close and damp.</div>
+<p><b>Trap (referee adjudicates).</b> The rope is tied to the catch of a 400-pound cask of tallow balanced above the hatch. Pulling the rope drops the cask. The module sets no DC and no damage. Decide who is standing underneath, whether anyone had a fair chance to look up, and what a cold cask of fat does to a person (a saving throw if the player had a chance to avoid it; a hard hit is worth 2d6). Cutting the rope above head height or climbing to the hatch defuses it.</p>
+<p><b>Hidden treasure.</b> The altar is hollow. A character who searches it for a full turn, or who makes a DC 14 Intelligence check, finds a wax-sealed hollow holding one coffer of silver and a plain <i>+1 mace</i> wrapped in oilcloth. The mace has no other powers.</p>
+<p><b>Secret door.</b> The east wall hides a secret door to a short passage and room 6. A DC 15 Intelligence check finds it. Nothing in the room points to it.</p>
+</div>
+
+<div class="room">
+<h3>5. Vat room</h3>
+<p><i>30 ft x 25 ft.</i> Four brass vats stand in the room, each large enough to boil a cow. Two have been scraped clean. Two tallow-drudges stand in the others, motionless, to their chests in cold fat.</p>
+<p class="stat"><b>Tallow-drudge (2):</b> Init -1; Atk slam +3 melee (1d6); AC 11; HD 3d8; hp 14, 12; MV 20'; Act 1d20; SP snuff, re-form, mindless; SV Fort +3, Ref -2, Will +4; AL N.</p>
+<p><b>Snuff.</b> Any non-magical flame within 20 feet of a drudge goes out at the start of its turn; a hit also puts out a held light. <b>Re-form.</b> A drudge reduced to 0 hp spills into a puddle and stands again in 1d3 rounds with half its hit points, unless the puddle is set alight with oil. Fire does double damage to a drudge.</p>
+<p>Drudges are mindless and obey only Ibbet. They cannot be reasoned with, bribed or tricked by words. They attack whatever light they sense. Each drudge holds 1d6 + 4 sp in the wax of its belly.</p>
+</div>
+
+<div class="room">
+<h3>6. Counting-room</h3>
+<p><i>25 ft x 20 ft.</i> Reached only by the secret door in room 4. A heavy desk, an ash-bin and a shelf of jars. The dust here is undisturbed.</p>
+<p>The desk holds the guild ledger, whose last page lists "twelve candles of the Third Pattern, delivered to the Tidewife, Sallow Quay, paid in full." A <b>Luck check to notice</b> the gleam of coins in the ash-bin finds 40 sp. Otherwise a search of the ash-bin takes a turn and finds them anyway.</p>
+<p><b>Magic item.</b> On the shelf is a <i>watchwick</i>, a grey candle stub in a glass jar. When lit it burns for an hour, and its flame leans toward any hiding or invisible creature within 30 feet. A character who carries it cannot be surprised while it burns. It can be lit three times before it is used up.</p>
+</div>
+
+<div class="room">
+<h3>7. The Gleaner's den</h3>
+<p><i>30 ft x 20 ft.</i> The den is a heap of coats, bones and stolen blankets against the north wall. A passage runs south to room 8.</p>
+<p class="stat"><b>The Gleaner (1):</b> Init +2; Atk claw +3 melee (1d4 and paralysis) or bite +2 melee (1d6); AC 13; HD 3d8; hp 16; MV 30'; Act 1d20; SP paralysis (DC 12 Fort save or paralysed 1d4 rounds), undead traits; SV Fort +2, Ref +1, Will +1; AL C.</p>
+<p>The Gleaner is here on a roll of 1-3 on d6 each time the party visits; otherwise it is out hunting and returns in 1d4 turns. If it returns while the party is inside, it attacks from the passage. It does not speak.</p>
+<p>An iron key as long as a hand hangs from a rib on the wall. It opens the locked door in room 8. The coats hold 1d6 x 5 sp.</p>
+<p><b>Referee only.</b> The Gleaner was Dunstan Alder, the Reeve's brother, who went out a year ago to relight the fen-lights and was taken by the Wick. A lamplighter's brass badge is under his rags. Nothing in the room says so, and no check reveals it. Decide whether the party ever learns it.</p>
+</div>
+
+<div class="room">
+<h3>8. Drying loft</h3>
+<p><i>30 ft x 25 ft.</i> Hundreds of wicks hang from the rafters like pale hair. The passage north leads to room 7, and the locked door east leads to room 9.</p>
+<p class="stat"><b>Gloam-moth (6):</b> Init +3; Atk bite +0 melee (1d3); AC 13; HD 1d6; hp 4, 3, 3, 2, 2, 1; MV 10', fly 40'; Act 1d20; SP dust (DC 10 Fort save or blinded 1d3 rounds); SV Fort -1, Ref +3, Will -2; AL N.</p>
+<p><b>Time of day.</b> From dawn to dusk the moths sleep in the wicks. A party that moves carefully passes without waking them; a loud party, or any open flame, wakes them on a DC 10 Dexterity check by whoever is loudest. From dusk to dawn they are awake, and they swarm anyone who comes in with a light.</p>
+<p>The east door is iron-bound, locked, and opens only with the key from room 7 or a DC 15 Dexterity check with thieves' tools.</p>
+</div>
+
+<div class="room">
+<h3>9. Cellar stair</h3>
+<p><i>15 ft x 25 ft.</i> A cold draught smelling of hot fat comes up the stair. An iron grille is half-lowered across the stairhead and is stuck. A DC 10 Strength check lifts it; two characters working together add +4. The stair goes down 20 feet to room 10.</p>
+</div>
+
+<h2>Lower level</h2>
+
+<div class="room">
+<h3>10. Settling-cistern</h3>
+<p><i>40 ft x 25 ft.</i> The floor is knee-deep in black water. The stair arrives at the west end. Wading halves movement. A door in the east wall leads to room 11.</p>
+<p class="stat"><b>Black ooze (1):</b> Init -4; Atk pseudopod +2 melee (1d6 acid); AC 8; HD 3d8; hp 15; MV 10'; Act 1d20; SP acid (non-magical armour hit is -1 AC, permanent), mindless; SV Fort +4, Ref -4, Will immune; AL N.</p>
+<p>The ooze clings to the ceiling above the east door. It drops on the first character to pass beneath unless someone spots it with a DC 12 Wisdom check. Fire and cold do not hurt it. It cannot be reasoned with.</p>
+</div>
+
+<div class="room">
+<h3>11. The Great Wick</h3>
+<p><i>30 ft x 30 ft.</i> The chamber is lit by a candle.</p>
+<div class="read">A pillar of grey-yellow wax twelve feet tall stands in the middle of the room, as wide as three men, wicked with a rope of black braid. Its flame is the size of a hand and gives off no heat, only an orange light that makes every shadow lean toward it. Six iron lanterns lie dark at its base. A figure in a stained apron kneels there, trimming the wick with silver shears.</div>
+<p class="stat"><b>Ibbet Corrow (1):</b> Init +2; Atk grave-touch +4 melee (1d6 and snuff); AC 14; HD 5d8; hp 24; MV 30'; Act 1d20 and 1d14; SP snuff, regain 1d3 hp per round while the Wick burns, undead traits; SV Fort +4, Ref +2, Will +5; AL C.</p>
+<p>Ibbet is not mad, only certain. He talks, and he will bargain: if the party hands over the seventh lantern he will let them leave and the fen-lights stay out, which does not end well for Wick's Rest. If they refuse, he fights. His second action die is spent on <i>snuff</i>: one light within 30 feet goes out.</p>
+<p><b>Burning Luck.</b> The Wick cannot be cut, drowned or burned out. It has AC 8 and 60 hp, and it does not mind fire. A character who reaches the flame can quench it by burning at least 5 points of Luck permanently; several characters may share the cost. If the party carries the seventh lantern lit into this room, the cost is only 2 points. Quenching the Wick stops Ibbet's regeneration and drops him to half his remaining hit points.</p>
+</div>
+
+<div class="room">
+<h3>12. Guild vault</h3>
+<p><i>20 ft x 15 ft.</i> Entered from room 11 by a short passage. The door is sealed with a plain iron bar.</p>
+<p>The vault holds three coffers of silver and four wick-ingots, the guild's savings. A copper seal ring (worth 5 sp) lies on top of the nearest coffer.</p>
+</div>
+
+<h2>Brother Osk's hummock</h2>
+<p>This site has no map. It lies at the midpoint of the causeway on a patch of dry ground thirty feet across. A mud-and-reed hut stands beside a post that holds the last fen-light: a salt-stained iron lantern, burning low. <b>Brother Osk</b> is a lean old man who talks to the lantern and wipes its glass every hour. At dusk, a lone tallow-drudge climbs out of the water to snuff it. If the party is there, the drudge attacks the lantern first, and a character who stops it (use the room 5 stat block) earns Osk's gratitude. If the party is not there, the lantern goes out and the Great Wick burns to full height in two nights.</p>
+<p><b>The choice.</b> Osk offers the party the lantern. Taking it lets the party carry the last true flame to the Wick, which cuts the cost of quenching it (room 11), and the drudges cannot snuff it. But the causeway behind the party goes dark, and the way home needs a DC 10 Wisdom check or the party loses a day in the fen. Osk will not say which choice is right. He wants the fen to be crossed, and does not mind who carries the light.</p>
+
+<div style="break-inside:avoid"><h2>Wandering monsters</h2>
+<p>Check every two turns on a 1 in 6. Roll 1d6. If the result cannot occur (the creatures are dead, or it is the wrong time of day), no one appears.</p>
+<table>
+<tr><th>d6</th><th>Encounter</th></tr>
+<tr><td class="d">1</td><td>2d4 giant rats swimming up from room 10.</td></tr>
+<tr><td class="d">2</td><td>A tallow-drudge shuffling home with a stolen lantern.</td></tr>
+<tr><td class="d">3</td><td>2d4 gloam-moths (dusk to dawn only).</td></tr>
+<tr><td class="d">4</td><td>1d3 skeletons in guild aprons, still sweeping.</td></tr>
+<tr><td class="d">5</td><td>1d3 goblins from room 3, looking for a quieter place to eat.</td></tr>
+<tr><td class="d">6</td><td>The Gleaner, if it is not in its den.</td></tr>
+</table>
+</div>
+<p class="stat"><b>Giant rat (2d4):</b> Init +3; Atk bite +1 melee (1d3 and disease); AC 12; HD 1d4; hp 2 each; MV 30', swim 20'; Act 1d20; SP disease (DC 10 Fort save or lose 1 hp daily until cured); SV Fort +0, Ref +2, Will -2; AL N.</p>
+<p class="stat"><b>Skeleton (1d3):</b> Init +0; Atk broom-handle spear +1 melee (1d6); AC 12; HD 1d8; hp 4 each; MV 30'; Act 1d20; SP undead traits, half damage from piercing; SV Fort +0, Ref +0, Will +0; AL C.</p>
+
+<h2>After the adventure</h2>
+<p><b>If Ibbet escapes.</b> Reduced to 0 hp, Ibbet melts and flows through the cistern drain into the fen. If the Wick still burns, the churchyard at Wick's Rest empties on the third night. If the party quenched it, Ibbet reforms in 2d6 days as a smaller thing that lurks in the reeds and snuffs lanterns for malice alone. He can return as a short adventure in the fen itself.</p>
+<p><b>Reward.</b> The Reeve pays what you decided, and the fen-lights, if the party relights them, hold. If the Gleaner is alive, Alder will ask about her brother.</p>
+<p><b>Dangling hook.</b> The ledger in room 6 records twelve candles of the Third Pattern delivered to the Tidewife at Sallow Quay, paid in full. The module does not say who the Tidewife is or what the candles are for.</p>
+
+</div>
+
+</body>
+</html>

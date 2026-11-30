@@ -6,10 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 OSR Plugins is a plugin marketplace for AI-powered Old-School Renaissance tabletop RPG tools. It uses the Claude Code plugin system to deliver modular AI skills that act as a tabletop RPG referee.
 
-Ships two plugins:
+Ships three plugins:
 
 - **B/X Referee** (`plugins/bx-referee/`) — runs Old-School Essentials sessions from adventure module files.
 - **Ironsworn Referee** (`plugins/ironsworn-referee/`) — runs solo Ironsworn sessions with a deterministic Python CLI for all mechanics and an LLM co-author for fiction. No prepared module needed.
+- **Adventure Converter** (`plugins/adventure-converter/`): leads a team of subagents that converts a published adventure module PDF into an osrlib adventure document for bxvtt. It ships skills, subagent definitions (`agents/`), and a Node.js toolkit that each conversion copies into its own workspace.
 
 ## Running locally
 
@@ -17,6 +18,8 @@ Ships two plugins:
 claude --plugin-dir ./plugins/bx-referee
 # or
 claude --plugin-dir ./plugins/ironsworn-referee
+# or
+claude --plugin-dir ./plugins/adventure-converter
 ```
 
 ## Running Python utilities
@@ -70,6 +73,22 @@ referee (orchestrator)
 - Mechanics are deterministic via `iron.py` — the agent never invents rolls.
 - The `play` skill owns the lifecycles of journeys and fights (no separate combat/journey skills).
 - Vendored Datasworn YAML at `plugins/ironsworn-referee/skills/referee/references/datasworn/` (pinned to `v0.1.0-prerelease`, mixed CC BY 4.0 / CC BY-NC-SA 4.0).
+
+**Adventure Converter** (lead + role skills + subagents):
+
+```
+convert-module (the lead: intake, survey, pilot, build, review, play, wrap-up)
+├── adventure-format   (reference: who reads what, engine behaviour, patterns, maps, rule systems)
+├── build-adventure    (site builder and campaign builder)
+├── review-conversion  (fidelity auditor and map reviewer)
+├── adventure-text     (content designer)
+└── playtest-adventure (blind playtester: site pass, campaign pass, measurement)
+```
+
+- The lead spawns the subagents in `plugins/adventure-converter/agents/`. Each one preloads its role skill with the `skills` front matter field.
+- `skills/convert-module/scripts/init-workspace.mjs` copies `skills/convert-module/assets/workspace/` into a workspace the user chooses. That template includes the toolkit (`tools/`: plain Node.js 20, no npm dependencies), which talks to a bxapi server.
+- Nothing from a commercial module may be committed here. Every example in the skills is invented, and `examples/practice-module/` is an original module written for testing the plugin.
+- Facts about the engine are recorded with the version observed and a probe (`tools/probes/`) that tests whether each still holds.
 
 ### SRD reference systems
 
@@ -131,3 +150,9 @@ Do not mix original prompt content into SRD files or vice versa.
 - **Project code:** SKILL.md prompts, `iron.py`, constitution, disambiguation guide. Distributed under CC BY-NC-SA 4.0 for compatibility with the vendored content.
 
 Do not edit the vendored Datasworn YAML — to update, re-vendor from upstream (see `plugins/ironsworn-referee/skills/referee/references/datasworn/LICENSE.md` for the re-vendor procedure).
+
+**Adventure Converter:**
+
+- **Project code and prose:** skills, agent definitions, and the toolkit, under MIT. `lib.mjs` and `check.mjs` in the toolkit derive from mmacy/bxvtt (MIT) and keep an attribution comment.
+- **Practice module:** `plugins/adventure-converter/examples/practice-module/`, original to this repository, CC0 1.0.
+- No content from any published module.

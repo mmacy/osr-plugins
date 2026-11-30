@@ -1,0 +1,21 @@
+{
+  "name": "adventure-converter",
+  "description": "Adventure Converter: turn a published adventure module PDF into an osrlib adventure for bxvtt, with a team of builder, reviewer, and playtester agents",
+  "author": {
+    "name": "Marsh Macy",
+    "url": "https://github.com/mmacy"
+  },
+  "repository": "https://github.com/mmacy/osr-plugins",
+  "license": "MIT",
+  "keywords": [
+    "osr",
+    "bx",
+    "old-school-essentials",
+    "dungeon-crawl-classics",
+    "tabletop-rpg",
+    "adventure-module",
+    "osrlib",
+    "bxvtt",
+    "conversion"
+  ]
+}
